@@ -20,7 +20,7 @@ import re
 from datetime import datetime
 
 from c1_sensor_quality.config import load_imputation_params
-from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
+from c1_sensor_quality.fallback import evaluate_model_behavior
 from c1_sensor_quality.monitoring import monitoring
 from c1_sensor_quality.schemas import (
     BatchRequest,
@@ -167,9 +167,8 @@ def validate_single_record(record: SensorRecord) -> ProcessedRecord:
         }
     )
     behavior = evaluate_model_behavior(cleaned_record)
-    fallback_record = apply_conservative_fallback(cleaned_record, behavior)
     return ProcessedRecord(
-        record=fallback_record,
+        record=cleaned_record,
         disposition=disposition,
         flags=flags,
         model_status=behavior.status,

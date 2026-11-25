@@ -107,6 +107,8 @@ class ProcessedRecord(BaseModel):
     disposition: RecordDisposition
     flags: list[str] = Field(default_factory=list)
     quarantine_reason: str | None = None
+    predicted_anomaly_type: str | None = None
+    anomaly_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     model_status: Literal["normal", "degraded"] = "normal"
     fallback: Literal["none", "conservative"] = "none"
     model_warnings: list[str] = Field(default_factory=list)
