@@ -20,14 +20,23 @@ LOW_CONFIDENCE_MIN = 0.45
 LOW_CONFIDENCE_MAX = 0.55
 
 
-def evaluate_model_behavior(record: SensorRecord) -> ModelBehaviorStatus:
+def evaluate_model_behavior(
+    record: SensorRecord,
+    *,
+    anomaly_confidence: float | None = None,
+) -> ModelBehaviorStatus:
     warnings: list[str] = []
     concept_drift = record.concept_drift_active
     out_of_distribution = bool(
         record.anomaly and record.anomaly_type in {"sensor_spike", "sensor_frozen", "missing_value"}
     )
-    probability = record.failure_probability_gt
-    low_confidence = probability is None or LOW_CONFIDENCE_MIN <= probability <= LOW_CONFIDENCE_MAX
+    if anomaly_confidence is None:
+        probability = record.failure_probability_gt
+        low_confidence = (
+            probability is None or LOW_CONFIDENCE_MIN <= probability <= LOW_CONFIDENCE_MAX
+        )
+    else:
+        low_confidence = anomaly_confidence <= LOW_CONFIDENCE_MAX
 
     if concept_drift:
         warnings.append("concept_drift_active")
@@ -48,9 +57,8 @@ def evaluate_model_behavior(record: SensorRecord) -> ModelBehaviorStatus:
 
 
 def apply_conservative_fallback(
-    record: SensorRecord,
+    predicted_anomaly_type: str | None,
     status: ModelBehaviorStatus,
-) -> SensorRecord:
-    if status.status != "degraded":
-        return record
-    return record.model_copy(update={"failure_probability_gt": None})
+) -> str | None:
+    """Withhold a model label when its prediction is not safe to act on."""
+    return None if status.status == "degraded" else predicted_anomaly_type

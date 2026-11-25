@@ -10,18 +10,29 @@ Interactive API documentation is available at `/docs` (Swagger UI) and
 `/redoc`; the raw OpenAPI schema is served at `/openapi.json`.
 
 - `GET /health` confirms that the process is running.
-- `GET /ready` reports `ready` or `degraded`; it becomes degraded after a batch
-  is rejected.
-- `GET /model` reports the anomaly-detection model version and configuration
-  state. The current build returns the placeholder `untrained` /
-  `not_configured` until inference is wired into the HTTP API.
-- `POST /quality/batches` processes a batch and returns processed records plus
-  a quality summary.
+- `GET /ready` reports `ready` or `degraded` and verifies the model is loaded.
+- `GET /model` reports the loaded model and its prediction labels.
+- `POST /quality/batches` processes a batch, runs anomaly inference for accepted
+  and repaired records, and returns predicted anomaly type, confidence, fallback
+  status, and a quality summary. Submit batches chronologically so the detector's
+  seven-day same-machine history stays valid.
 - `GET /metrics` exposes C1 counters for batches, accepted/repaired/quarantined
   records, duplicates, model predictions, low-confidence predictions, and
   concept-drift warnings. Pass `?batch_id=<id>` to get the counters for the most
   recent batch with that ID (404 if unknown); model-behavior counters remain
   process-wide.
+
+The Docker image includes the trained model. Build it from the repository root:
+
+```bash
+docker build -f services/c1-sensor-quality/Dockerfile -t c1-sensor-quality .
+```
+
+The Docker image includes the trained model. Build it from the repository root:
+
+```bash
+docker build -f services/c1-sensor-quality/Dockerfile -t c1-sensor-quality .
+```
 
 ## Clean the raw dataset
 

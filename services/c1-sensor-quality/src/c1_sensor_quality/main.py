@@ -7,6 +7,8 @@ OpenAPI metadata rendered by the interactive Swagger UI at ``/docs``.
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 
+from c1_sensor_quality.anomaly_detector import detect_anomaly, get_detector
+from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
 from c1_sensor_quality.monitoring import monitoring
 from c1_sensor_quality.quality import process_batch
 from c1_sensor_quality.schemas import (
@@ -80,6 +82,59 @@ app = FastAPI(
     version="0.1.0",
     openapi_tags=TAGS_METADATA,
 )
+
+PREDICTION_COLUMNS = (
+    "timestamp",
+    "machine_id",
+    "operating_mode",
+    "pressure",
+    "rpm",
+    "temperature",
+    "vibration",
+    "power",
+)
+
+
+def _add_model_predictions(processed: list[ProcessedRecord]) -> None:
+    eligible_positions = [
+        position
+        for position, item in enumerate(processed)
+        if item.disposition in (RecordDisposition.VALID, RecordDisposition.REPAIRED)
+    ]
+    if not eligible_positions:
+        return
+
+    frame = pd.DataFrame(
+        [
+            {column: getattr(processed[position].record, column) for column in PREDICTION_COLUMNS}
+            for position in eligible_positions
+        ],
+        index=eligible_positions,
+    ).sort_values("timestamp", kind="stable")
+    predictions = detect_anomaly(frame)
+
+    low_confidence = 0
+    concept_drift_detected = 0
+    for position, prediction in predictions.iterrows():
+        item = processed[int(position)]
+        confidence = float(prediction["anomaly_confidence"])
+        behavior = evaluate_model_behavior(item.record, anomaly_confidence=confidence)
+        item.predicted_anomaly_type = apply_conservative_fallback(
+            str(prediction["anomaly_type"]),
+            behavior,
+        )
+        item.anomaly_confidence = confidence
+        item.model_status = behavior.status
+        item.fallback = behavior.fallback
+        item.model_warnings = behavior.warnings
+        low_confidence += int(behavior.low_confidence)
+        concept_drift_detected += int(behavior.concept_drift)
+
+    monitoring.record_model_behavior(
+        predictions=len(predictions),
+        low_confidence=low_confidence,
+        concept_drift_detected=concept_drift_detected,
+    )
 
 
 @app.get(

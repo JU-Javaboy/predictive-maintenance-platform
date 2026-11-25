@@ -1,3 +1,5 @@
+import pandas as pd
+from c1_sensor_quality import main as c1_main
 from c1_sensor_quality.main import app as c1_sensor_quality_app
 from c1_sensor_quality.monitoring import monitoring
 from fastapi.testclient import TestClient
@@ -43,14 +45,20 @@ def test_all_services_expose_fastapi_apps() -> None:
 def test_health_and_readiness_endpoints() -> None:
     health = client.get("/health")
     readiness = client.get("/ready")
+    model = client.get("/model")
 
     assert health.status_code == 200
     assert health.json() == {"status": "ok", "service": "c1-sensor-quality"}
     assert readiness.status_code == 200
     assert readiness.json()["status"] in {"ready", "degraded"}
+    assert readiness.json()["model_status"] == "loaded"
+    assert model.status_code == 200
+    assert model.json()["status"] == "loaded"
+    assert model.json()["labels"] == ["normal", "sensor_frozen", "sensor_spike"]
 
 
 def test_metrics_endpoint_reports_c1_counters() -> None:
+    before = monitoring.snapshot()
     monitoring.record_model_behavior(
         predictions=2,
         low_confidence=1,
@@ -62,8 +70,8 @@ def test_metrics_endpoint_reports_c1_counters() -> None:
     assert response.status_code == 200
     assert "c1_batches_total" in response.text
     assert "c1_records_received_total" in response.text
-    assert "c1_model_predictions_total 2" in response.text
-    assert "c1_model_low_confidence_total 1" in response.text
+    assert f"c1_model_predictions_total {before['model_predictions'] + 2}" in response.text
+    assert f"c1_model_low_confidence_total {before['model_low_confidence'] + 1}" in response.text
 
 
 def test_quality_batch_endpoint_ingestion_to_report() -> None:
