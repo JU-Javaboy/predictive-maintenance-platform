@@ -10,5 +10,7 @@ I then found a way to automatically detect drift: finding the biggest reduction 
 
 I have now implemented a way to automatically split the data along the most likely sensor drift, so I will start with the actual implementation next week.
 
+I have now noticed that temperature contains the same jumps, but much more subtle. More investigation will be done.
+
 
 
