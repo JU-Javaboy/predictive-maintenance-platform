@@ -12,5 +12,8 @@ I have now implemented a way to automatically split the data along the most like
 
 I have now noticed that temperature contains the same jumps, but much more subtle. More investigation will be done.
 
+## Week 49
 
+I have started implementing the final artifact. I plan to keep it modular, in case I find a way to improve the detection/correction of data drift. Right now, I am planning to use the SSE error minimization, but I will try a KS test as well, to see if I can improve the detection, since the detection is off by a few data points due to the high variance of the data.
 
+I have done a preliminary implementation, but it has not been approved and pushed yet. 
