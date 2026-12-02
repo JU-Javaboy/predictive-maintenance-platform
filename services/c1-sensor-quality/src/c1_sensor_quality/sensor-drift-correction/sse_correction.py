@@ -140,9 +140,6 @@ def _calibrate_group(
             jump_flag.iloc[pos] = True
 
     out[f"{col}_corrected"] = calibrated
-    out["drift_segment"] = segment_id
-    out["jump_flag"] = jump_flag
-    out["split_count"] = len(split_row_positions)
     return out
 
 
