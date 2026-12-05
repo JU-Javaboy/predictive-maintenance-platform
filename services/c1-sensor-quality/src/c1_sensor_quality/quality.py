@@ -16,11 +16,12 @@ These are the cleaning rules we agreed on. Fixing quoted CSV lines is done in pa
 All the numbers we may want to change are in imputation_params.json.
 """
 
-import json
 import re
 from datetime import datetime
-from pathlib import Path
 
+from c1_sensor_quality.config import load_imputation_params
+from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
+from c1_sensor_quality.monitoring import monitoring
 from c1_sensor_quality.schemas import (
     BatchRequest,
     ProcessedRecord,
@@ -32,10 +33,7 @@ from c1_sensor_quality.schemas import (
 # ==============================================================================
 # Load the settings from imputation_params.json
 # ==============================================================================
-CONFIG_FILE_PATH = Path(__file__).parent / "imputation_params.json"
-
-with open(CONFIG_FILE_PATH, encoding="utf-8") as config_file:
-    CONFIG = json.load(config_file)
+CONFIG = load_imputation_params()
 
 # Share of rows with a missing sensor. Below 0.05 we fill them in. Above 0.10 we reject the batch. 0.05 and 0.10 in this case means 5% and 10% respectively.
 IMPUTE_THRESHOLD_PCT = CONFIG["thresholds"]["impute_missing_pct"]
@@ -168,7 +166,16 @@ def validate_single_record(record: SensorRecord) -> ProcessedRecord:
             "failure_probability_gt": clean_probability,
         }
     )
-    return ProcessedRecord(record=cleaned_record, disposition=disposition, flags=flags)
+    behavior = evaluate_model_behavior(cleaned_record)
+    fallback_record = apply_conservative_fallback(cleaned_record, behavior)
+    return ProcessedRecord(
+        record=fallback_record,
+        disposition=disposition,
+        flags=flags,
+        model_status=behavior.status,
+        fallback=behavior.fallback,
+        model_warnings=behavior.warnings,
+    )
 
 
 def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityReportSummary]:
@@ -188,6 +195,7 @@ def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityRe
         empty_summary = QualityReportSummary(
             batch_id=batch.batch_id, received=0, accepted=0, quarantined=0, duplicates_excluded=0
         )
+        monitoring.record_batch(empty_summary)
         return [], empty_summary
 
     # Step 1: Share of rows with at least one missing sensor value
@@ -217,6 +225,7 @@ def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityRe
             status="rejected",
             reasons=[reason],
         )
+        monitoring.record_batch(rejected_summary)
         return rejected_rows, rejected_summary
 
     # Step 3: Check each row, then sort by the cleaned machine ID and time.
@@ -330,4 +339,5 @@ def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityRe
         status=status,
         reasons=reasons,
     )
+    monitoring.record_batch(summary)
     return processed_rows, summary
