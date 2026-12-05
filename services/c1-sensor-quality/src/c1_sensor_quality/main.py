@@ -187,7 +187,6 @@ def readiness() -> ReadinessResponse:
     server error returns HTTP 500.
     """
     snapshot = monitoring.snapshot()
-    statuses = snapshot["batch_statuses"]
     batches_total = snapshot["batches_total"]
     assert isinstance(statuses, dict)
     return ReadinessResponse(

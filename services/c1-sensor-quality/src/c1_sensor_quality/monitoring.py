@@ -66,6 +66,7 @@ class MonitoringState:
                 "records_quarantined": self.records_quarantined,
                 "duplicates_excluded": self.duplicates_excluded,
                 "batch_statuses": dict(self.batch_statuses),
+                "last_batch_status": self.last_batch_status,
                 "model_predictions": self.model_predictions,
                 "model_low_confidence": self.model_low_confidence,
                 "concept_drift_detected": self.concept_drift_detected,
