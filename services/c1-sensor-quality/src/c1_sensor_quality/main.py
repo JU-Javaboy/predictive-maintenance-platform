@@ -188,6 +188,7 @@ def readiness() -> ReadinessResponse:
     """
     snapshot = monitoring.snapshot()
     statuses = snapshot["batch_statuses"]
+    batches_total = snapshot["batches_total"]
     assert isinstance(statuses, dict)
     return ReadinessResponse(
         status="degraded" if statuses["rejected"] else "ready",
@@ -391,3 +392,40 @@ def metrics(
         media_type="text/plain",
         headers={"Cache-Control": "no-store"},
     )
+
+
+# ==============================================================================
+# Version 1 API endpoints (old unversioned paths stay active as deprecated backups)
+# ==============================================================================
+@v1_router.get("/model", tags=["operations"], response_model=ModelInfoResponse)
+@app.get(
+    "/model",
+    tags=["operations"],
+    response_model=ModelInfoResponse,
+    deprecated=True,
+    include_in_schema=False,
+)
+def model_information() -> ModelInfoResponse:
+    return ModelInfoResponse(model_version="untrained", status="not_configured")
+
+
+@v1_router.post(
+    "/quality/batches",
+    tags=["quality"],
+    response_model=BatchResponse,
+    responses={422: {"model": ErrorResponse}},
+)
+@app.post(
+    "/quality/batches",
+    tags=["quality"],
+    response_model=BatchResponse,
+    responses={422: {"model": ErrorResponse}},
+    deprecated=True,
+    include_in_schema=False,
+)
+def process_quality_batch(batch: BatchRequest) -> BatchResponse:
+    processed, summary = process_batch(batch)
+    return BatchResponse(summary=summary, records=processed)
+
+
+app.include_router(v1_router)
