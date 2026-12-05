@@ -7,16 +7,44 @@ uv run --directory services/c1-sensor-quality uvicorn c1_sensor_quality.main:app
 Planned endpoints include data validation, quality reports, and model
 information.
 
-## Operational endpoints
+## API endpoints
+
+### Version 1 (`v1`)
+
+All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
+
+- `POST /v1/quality/batches` cleans a batch of sensor rows and returns a
+  `BatchResponse` (`summary` plus `records`).
+- `GET /v1/model` returns information about the active ML model.
+- Legacy unversioned paths (`/quality/batches`, `/model`) still work for now
+  so existing callers do not break, but they are marked deprecated.
+
+### Operational endpoints
 
 - `GET /health` confirms that the process is running.
 - `GET /ready` reports `ready` or `degraded`; it becomes degraded after a batch
   is rejected.
-- `POST /quality/batches` processes a batch and returns processed records plus
-  a quality summary.
 - `GET /metrics` exposes C1 counters for batches, accepted/repaired/quarantined
   records, duplicates, model predictions, low-confidence predictions, and
   concept-drift warnings.
+
+### Error format
+
+When a request fails (for example, invalid JSON, wrong field types, or an
+unknown path), C1 returns one consistent JSON error shape (`ErrorResponse`):
+
+```json
+{
+  "code": "validation_error",
+  "message": "The request data is not valid.",
+  "details": [
+    {
+      "field": "records.0.temperature",
+      "message": "Input should be a valid number"
+    }
+  ]
+}
+```
 
 ## Clean the raw dataset
 
