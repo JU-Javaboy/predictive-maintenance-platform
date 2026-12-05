@@ -64,11 +64,9 @@ def health() -> HealthResponse:
 @app.get("/ready", tags=["operations"], response_model=ReadinessResponse)
 def readiness() -> ReadinessResponse:
     snapshot = monitoring.snapshot()
-    statuses = snapshot["batch_statuses"]
     batches_total = snapshot["batches_total"]
-    assert isinstance(statuses, dict)
     assert isinstance(batches_total, int)
-    status = "degraded" if statuses["rejected"] else "ready"
+    status = "degraded" if snapshot["last_batch_status"] == "rejected" else "ready"
     return ReadinessResponse(
         status=status,
         service="c1-sensor-quality",
