@@ -1,0 +1,60 @@
+{
+  "name": "anomaly_detector_rf",
+  "version": "1.0.0",
+  "service": "c1-sensor-quality",
+  "task": "Classify each sensor reading as normal, sensor_frozen or sensor_spike",
+  "artifact": {
+    "file": "anomaly_detector_rf.pkl",
+    "format": "pickle",
+    "sha256": "99ac8043d58c3702d717a1c11f4aea4d12eb4133ae5b11afa8a760eb44238417"
+  },
+  "trained_at": "2026-11-25",
+  "source": {
+    "notebook": "notebooks/anomaly_detection_exploration.ipynb",
+    "commit": "1afc3a7"
+  },
+  "algorithm": {
+    "estimator": "sklearn.ensemble.RandomForestClassifier",
+    "library": "scikit-learn==1.9.1",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "class_weight": "balanced_subsample",
+      "random_state": 42
+    }
+  },
+  "features": [
+    "z_score_pressure",
+    "z_score_rpm",
+    "z_score_temperature",
+    "z_score_vibration",
+    "z_score_power",
+    "repeated_recently_any",
+    "operating_mode_class",
+    "resolution_gap_max"
+  ],
+  "labels": ["normal", "sensor_frozen", "sensor_spike"],
+  "training_data": {
+    "dataset": "data/raw/predictive_maintenance_data.csv",
+    "split": "docs/data-split.md",
+    "start": "2012-01-14T00:00:00",
+    "end_exclusive": "2013-07-15T00:00:00",
+    "rows": 262510,
+    "excluded": "missing_value rows (repaired by deterministic rules, not learned)"
+  },
+  "evaluation": {
+    "validation": {
+      "start": "2013-07-15T00:00:00",
+      "end_exclusive": "2014-01-14T00:00:00",
+      "support": {"normal": 87316, "sensor_frozen": 190, "sensor_spike": 163},
+      "macro_f1": 1.0,
+      "accuracy": 1.0
+    },
+    "test": {
+      "start": "2014-01-14T00:00:00",
+      "end_exclusive": "2015-01-13T00:00:00",
+      "support": {"normal": 173643, "sensor_frozen": 356, "sensor_spike": 346},
+      "macro_f1": 1.0,
+      "accuracy": 1.0
+    }
+  }
+}

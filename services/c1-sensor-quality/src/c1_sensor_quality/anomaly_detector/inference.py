@@ -12,6 +12,8 @@ This module owns both so callers only provide a raw DataFrame.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import pickle
 import threading

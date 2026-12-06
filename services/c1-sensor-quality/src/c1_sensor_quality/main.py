@@ -405,7 +405,21 @@ def metrics(
     include_in_schema=False,
 )
 def model_information() -> ModelInfoResponse:
-    return ModelInfoResponse(model_version="untrained", status="not_configured")
+    detector = get_detector()
+    manifest = detector.manifest or {}
+    training_data = manifest.get("training_data", {})
+    verified = detector.artifact_verified
+    return ModelInfoResponse(
+        model_name=manifest.get("name", "anomaly_detector_rf"),
+        model_version=manifest.get("version", "unknown"),
+        status="loaded" if verified else "unverified",
+        artifact_verified=verified,
+        artifact_sha256=detector.artifact_sha256,
+        trained_at=manifest.get("trained_at"),
+        training_data_start=training_data.get("start"),
+        training_data_end=training_data.get("end_exclusive"),
+        labels=detector.labels,
+    )
 
 
 @v1_router.post(

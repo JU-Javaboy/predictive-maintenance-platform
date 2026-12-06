@@ -4,10 +4,27 @@
 uv run --directory services/c1-sensor-quality uvicorn c1_sensor_quality.main:app --reload
 ```
 
-## Operational endpoints
+Planned endpoints include data validation, quality reports, and model
+information.
 
-Interactive API documentation is available at `/docs` (Swagger UI) and
-`/redoc`; the raw OpenAPI schema is served at `/openapi.json`.
+## API endpoints
+
+### Version 1 (`v1`)
+
+All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
+
+- `POST /v1/quality/batches` cleans a batch of sensor rows, runs anomaly
+  inference on accepted and repaired records, and returns a `BatchResponse`
+  (`summary` plus `records` with predicted anomaly type, confidence and
+  fallback status). Submit batches chronologically so the detector's
+  seven-day same-machine history stays valid.
+- `GET /v1/model` reports the deployed model: name, version, training data
+  window, the checksum of the loaded file and whether it matches the model's
+  manifest. See `docs/model-versioning.md`.
+- Legacy unversioned paths (`/quality/batches`, `/model`) still work for now
+  so existing callers do not break, but they are marked deprecated.
+
+### Operational endpoints
 
 - `GET /health` confirms that the process is running.
 - `GET /ready` reports `ready` or `degraded` and verifies the model is loaded.

@@ -163,10 +163,34 @@ class ReadinessResponse(BaseModel):
 
 
 class ModelInfoResponse(BaseModel):
-    """Reply from GET /v1/model showing which ML model is loaded."""
+    """Reply from GET /v1/model showing which ML model is deployed.
 
-    model_version: str
-    status: str
+    The version details come from the manifest stored next to the model file
+    (``models/<model>.json``). ``artifact_verified`` is true only when the file
+    that was loaded matches the checksum recorded in that manifest.
+    """
+
+    model_name: str = Field(description="Model name.", examples=["anomaly_detector_rf"])
+    model_version: str = Field(
+        description="Semantic version of the deployed model, or 'unknown'.", examples=["1.0.0"]
+    )
+    status: Literal["loaded", "unverified"] = Field(
+        description="'unverified' when the loaded file does not match its manifest."
+    )
+    artifact_verified: bool = Field(
+        description="True when the loaded model file matches the manifest checksum."
+    )
+    artifact_sha256: str | None = Field(
+        default=None, description="SHA-256 of the model file that is actually loaded."
+    )
+    trained_at: str | None = Field(default=None, description="Date the model was trained.")
+    training_data_start: str | None = Field(
+        default=None, description="First timestamp of the training data (inclusive)."
+    )
+    training_data_end: str | None = Field(
+        default=None, description="End of the training data (exclusive)."
+    )
+    labels: list[str] = Field(default_factory=list, description="Labels the model can predict.")
 
 
 # ==============================================================================

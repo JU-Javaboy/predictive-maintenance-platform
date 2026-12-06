@@ -558,6 +558,74 @@ def test_sklearn_version_mismatch_warns_but_still_loads(
     assert detector.sklearn_version == "0.0.1"
 
 
+def _load_with_manifest(
+    imputation_params: dict[str, Any], tmp_path: Path, manifest: dict[str, Any] | None
+) -> AnomalyDetector:
+    model_path = tmp_path / "model.pkl"
+    with model_path.open("wb") as file:
+        pickle.dump(_RuleModel(), file)
+    if manifest is not None:
+        (tmp_path / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return AnomalyDetector.load(
+        model_path=model_path,
+        imputation_params_path=_write_imputation_params(
+            imputation_params, tmp_path / "imputation_params.json"
+        ),
+    )
+
+
+def test_detector_verifies_model_file_against_its_manifest(
+    imputation_params: dict[str, Any], tmp_path: Path
+) -> None:
+    unverified = _load_with_manifest(imputation_params, tmp_path, manifest=None)
+    assert unverified.manifest is None
+    assert not unverified.artifact_verified
+
+    manifest = {
+        "name": "rule_model",
+        "version": "2.1.0",
+        "artifact": {"sha256": unverified.artifact_sha256},
+    }
+    verified = _load_with_manifest(imputation_params, tmp_path, manifest=manifest)
+    assert verified.manifest is not None
+    assert verified.manifest["version"] == "2.1.0"
+    assert verified.artifact_verified
+
+
+def test_detector_flags_a_model_file_that_does_not_match_its_manifest(
+    imputation_params: dict[str, Any], tmp_path: Path
+) -> None:
+    manifest = {"name": "rule_model", "version": "2.1.0", "artifact": {"sha256": "0" * 64}}
+
+    detector = _load_with_manifest(imputation_params, tmp_path, manifest=manifest)
+
+    assert detector.manifest is not None
+    assert not detector.artifact_verified
+
+
+def test_manifest_without_a_version_is_rejected(
+    imputation_params: dict[str, Any], tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError, match="has no 'version'"):
+        _load_with_manifest(imputation_params, tmp_path, manifest={"name": "rule_model"})
+
+
+@pytest.mark.skipif(
+    not DEFAULT_MODEL_PATH.is_file(),
+    reason="trained model is not present",
+)
+def test_committed_model_matches_its_manifest() -> None:
+    """Replacing the model file without updating its manifest must fail CI."""
+    detector = AnomalyDetector.load()
+
+    assert detector.manifest is not None
+    assert detector.artifact_verified, (
+        "models/anomaly_detector_rf.pkl changed but its manifest was not updated: "
+        "bump the version and checksum in models/anomaly_detector_rf.json "
+        "and add a changelog entry to docs/model-versioning.md."
+    )
+
+
 @pytest.mark.skipif(
     os.environ.get("C1_TEST_HF_MODEL") != "1",
     reason="set C1_TEST_HF_MODEL=1 to download the real model from Hugging Face",
