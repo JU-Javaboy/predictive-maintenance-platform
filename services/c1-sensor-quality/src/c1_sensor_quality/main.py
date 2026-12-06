@@ -6,7 +6,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from c1_sensor_quality.anomaly_detector import detect_anomaly, get_detector
+from c1_sensor_quality.anomaly_detector import (
+    OutOfOrderBatchError,
+    detect_anomaly,
+    get_detector,
+)
 from c1_sensor_quality.api.v1.schemas import (
     BatchRequest,
     BatchResponse,
@@ -20,7 +24,7 @@ from c1_sensor_quality.api.v1.schemas import (
 )
 from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
 from c1_sensor_quality.monitoring import monitoring
-from c1_sensor_quality.quality import process_batch
+from c1_sensor_quality.quality import TIMESTAMP_FORMAT, process_batch
 
 app = FastAPI(title="Sensor Quality Service", version="0.1.0")
 v1_router = APIRouter(prefix="/v1")
@@ -111,6 +115,36 @@ def handle_http_error(_request: Request, exc: StarletteHTTPException) -> JSONRes
     return JSONResponse(status_code=exc.status_code, content=error.model_dump())
 
 
+@app.exception_handler(OutOfOrderBatchError)
+def handle_out_of_order_batch(_request: Request, exc: OutOfOrderBatchError) -> JSONResponse:
+    """A batch that starts before the previous one ended is a client error (409)."""
+    error = ErrorResponse(
+        code="out_of_order_batch",
+        message=(
+            "Batches must be sent in chronological order. This batch starts at "
+            f"{exc.earliest}, before the last accepted reading at {exc.last_timestamp}."
+        ),
+        details=[
+            ErrorDetail(
+                field="records",
+                message=f"Send readings later than {exc.last_timestamp}.",
+            )
+        ],
+    )
+    return JSONResponse(status_code=409, content=error.model_dump())
+
+
+def _ensure_chronological(batch: BatchRequest) -> None:
+    """Refuse an out-of-order batch before it is cleaned, counted or scored.
+
+    Only timestamps that parse are compared; rows with broken timestamps are
+    quarantined later by the quality rules.
+    """
+    raw = pd.Series([(record.timestamp or "").strip() for record in batch.records], dtype=str)
+    timestamps = pd.to_datetime(raw, format=TIMESTAMP_FORMAT, errors="coerce").dropna()
+    get_detector().ensure_chronological(timestamps)
+
+
 # ==============================================================================
 # Operational endpoints (kept at root for Docker and monitoring tools)
 # ==============================================================================
@@ -176,17 +210,18 @@ def model_information() -> ModelInfoResponse:
     "/quality/batches",
     tags=["quality"],
     response_model=BatchResponse,
-    responses={422: {"model": ErrorResponse}},
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
 @app.post(
     "/quality/batches",
     tags=["quality"],
     response_model=BatchResponse,
-    responses={422: {"model": ErrorResponse}},
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
     deprecated=True,
     include_in_schema=False,
 )
 def process_quality_batch(batch: BatchRequest) -> BatchResponse:
+    _ensure_chronological(batch)
     processed, summary = process_batch(batch)
     _add_model_predictions(processed)
     return BatchResponse(summary=summary, records=processed)

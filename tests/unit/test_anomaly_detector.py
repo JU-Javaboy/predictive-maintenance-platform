@@ -17,6 +17,7 @@ from c1_sensor_quality.anomaly_detector import (
     ANOMALY_TYPES,
     SENSORS,
     AnomalyDetector,
+    OutOfOrderBatchError,
 )
 from c1_sensor_quality.anomaly_detector.constants import (
     DEFAULT_MODEL_PATH,
@@ -346,6 +347,22 @@ def test_batches_must_arrive_in_chronological_order(
 
     detector.reset_history()
     assert len(detector.predict(pd.DataFrame([_row("2012-02-01", "M001", 2.123456789)]))) == 1
+
+
+def test_out_of_order_error_reports_both_timestamps(
+    imputation_params: dict[str, Any],
+) -> None:
+    detector = AnomalyDetector(_RuleModel(), imputation_params)
+    detector.predict(pd.DataFrame([_row("2012-03-01", "M001", 2.123456789)]))
+
+    with pytest.raises(OutOfOrderBatchError) as error:
+        detector.ensure_chronological(pd.to_datetime(pd.Series(["2012-02-01 00:00:00"])))
+
+    assert isinstance(error.value, ValueError)
+    assert error.value.earliest == pd.Timestamp("2012-02-01")
+    assert error.value.last_timestamp == detector.last_timestamp
+    # The check itself must not move the stream forward.
+    assert detector.last_timestamp == pd.Timestamp("2012-03-01")
 
 
 def test_model_with_other_features_is_rejected(
