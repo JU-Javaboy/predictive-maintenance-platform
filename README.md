@@ -43,8 +43,12 @@ file. Publish or refresh the datasets from the project root:
 ```bash
 uv run python scripts/publish_raw_dataset.py   # local raw CSV -> raw tag (one-shot)
 uv run python scripts/clean_raw_data.py        # raw tag -> cleaned tag
-uv run python scripts/prepare_anomaly_data.py  # cleaned tag -> anomaly-detection tag
 ```
+
+The `anomaly-detection` config is published by
+`notebooks/anomaly_detection_exploration.ipynb`: with `PUBLISH = True` in its
+publication cell, the notebook commits the exact frames it trains on, before
+`rf.fit`, and moves the `anomaly-detection` tag.
 
 Read the cleaned data with the `datasets` library (a development dependency):
 
@@ -87,5 +91,6 @@ The dataset must be split chronologically: the first two years are available
 for training and validation, while the final year is reserved exclusively for
 testing. Raw, processed, and model artifacts are intentionally kept outside
 the service packages. The published `cleaned` split is named `full`; the
-anomaly-detection partitions are the `train`, `validation`, and `test` splits of
-the `anomaly-detection` config. See [docs/data-split.md](docs/data-split.md).
+`anomaly-detection` config contains the `train`, `validation`, and `test` frames
+on which the anomaly model is fitted, with their already computed features. See
+[docs/data-split.md](docs/data-split.md).
