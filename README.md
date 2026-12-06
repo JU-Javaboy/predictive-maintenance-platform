@@ -28,7 +28,7 @@ the command documented in its service directory.
 ## Datasets
 
 The data lives on Hugging Face, not in Git:
-[Pierre918/predictive-maintenance-platform-dataset](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset).
+[ragjunior/predictive-maintenance-platform-dataset](https://huggingface.co/datasets/ragjunior/predictive-maintenance-platform-dataset).
 
 | Config            | Tag                 | Contents                                                       |
 | ----------------- | ------------------- | -------------------------------------------------------------- |
@@ -56,7 +56,7 @@ Read the cleaned data with the `datasets` library (a development dependency):
 from datasets import load_dataset
 
 df = load_dataset(
-    "Pierre918/predictive-maintenance-platform-dataset",
+    "ragjunior/predictive-maintenance-platform-dataset",
     "cleaned",
     revision="cleaned",
     split="full",
@@ -69,7 +69,7 @@ unchanged by the scripts.
 ## Models
 
 The C1 anomaly model lives on Hugging Face, not in Git:
-[Pierre918/maintenance-sensor-anomaly-predictor](https://huggingface.co/Pierre918/maintenance-sensor-anomaly-predictor).
+[ragjunior/maintenance-sensor-anomaly-predictor](https://huggingface.co/ragjunior/maintenance-sensor-anomaly-predictor).
 
 | Artifact                  | Tag        | Contents                                 |
 | ------------------------- | ---------- | ---------------------------------------- |

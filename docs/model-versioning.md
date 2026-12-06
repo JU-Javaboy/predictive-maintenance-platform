@@ -3,7 +3,7 @@
 Model artifacts live on Hugging Face, not in Git:
 
 - model repo:
-  [Pierre918/maintenance-sensor-anomaly-predictor](https://huggingface.co/Pierre918/maintenance-sensor-anomaly-predictor)
+  [ragjunior/maintenance-sensor-anomaly-predictor](https://huggingface.co/ragjunior/maintenance-sensor-anomaly-predictor)
 - C1 artifact: `anomaly_detector_rf.pkl` (pickle, scikit-learn)
 - model card: `docs/huggingface-model-card.md`, published as the repo `README.md`
 
@@ -34,7 +34,7 @@ names the repository, the revision and the file.
 
 | Setting                     | Default                                          |
 | --------------------------- | ------------------------------------------------ |
-| `C1_ANOMALY_MODEL_REPO`     | `Pierre918/maintenance-sensor-anomaly-predictor` |
+| `C1_ANOMALY_MODEL_REPO`     | `ragjunior/maintenance-sensor-anomaly-predictor` |
 | `C1_ANOMALY_MODEL_REVISION` | `champion`                                       |
 | `C1_IMPUTATION_PARAMS_PATH` | the packaged `imputation_params.json`            |
 
@@ -76,8 +76,8 @@ uv run python scripts/publish_model.py --tag variant/experimental --repo-id owne
 Verify a publication:
 
 ```bash
-hf repos tag list Pierre918/maintenance-sensor-anomaly-predictor --type model
-hf download Pierre918/maintenance-sensor-anomaly-predictor anomaly_detector_rf.pkl \
+hf repos tag list ragjunior/maintenance-sensor-anomaly-predictor --type model
+hf download ragjunior/maintenance-sensor-anomaly-predictor anomaly_detector_rf.pkl \
   --revision champion --dry-run
 ```
 
@@ -87,7 +87,7 @@ an older commit.
 
 ## Relationship between code, data and model versions
 
-- Data: `Pierre918/predictive-maintenance-platform-dataset`, tags `raw`,
+- Data: `ragjunior/predictive-maintenance-platform-dataset`, tags `raw`,
   `cleaned` and `anomaly-detection`.
 - Model: `champion` points at the artifact trained from that dataset. The model
   card pins the dataset commit SHA in its `model-index` metadata, so the link

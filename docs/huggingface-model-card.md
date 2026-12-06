@@ -3,7 +3,7 @@ license: apache-2.0
 library_name: scikit-learn
 pipeline_tag: tabular-classification
 datasets:
-  - Pierre918/predictive-maintenance-platform-dataset
+  - ragjunior/predictive-maintenance-platform-dataset
 metrics:
   - accuracy
   - precision
@@ -16,7 +16,7 @@ model-index:
           type: tabular-classification
           name: Tabular anomaly detection
         dataset:
-          type: Pierre918/predictive-maintenance-platform-dataset
+          type: ragjunior/predictive-maintenance-platform-dataset
           name: Predictive maintenance dataset (anomaly-detection, validation)
           config: anomaly-detection
           split: validation
@@ -38,7 +38,7 @@ model-index:
           type: tabular-classification
           name: Tabular anomaly detection
         dataset:
-          type: Pierre918/predictive-maintenance-platform-dataset
+          type: ragjunior/predictive-maintenance-platform-dataset
           name: Predictive maintenance dataset (anomaly-detection, test)
           config: anomaly-detection
           split: test
@@ -125,10 +125,10 @@ Hub and a code change; this repository holds the pickle alone.
 
 ## Training provenance
 
-- Dataset: `Pierre918/predictive-maintenance-platform-dataset`, config
+- Dataset: `ragjunior/predictive-maintenance-platform-dataset`, config
   `anomaly-detection`, pinned at commit
-  [`f672bcce`](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset/tree/f672bccea9ee79b777f2ee99f07f4a1e15e51e41)
-  (tag `anomaly-detection`, [viewer](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset/viewer/anomaly-detection)).
+  [`f672bcce`](https://huggingface.co/datasets/ragjunior/predictive-maintenance-platform-dataset/tree/f672bccea9ee79b777f2ee99f07f4a1e15e51e41)
+  (tag `anomaly-detection`, [viewer](https://huggingface.co/datasets/ragjunior/predictive-maintenance-platform-dataset/viewer/anomaly-detection)).
 - Split: chronological, half-open intervals:
   - train: 2012-01-14 00:00 → 2013-07-15 00:00
   - validation: 2013-07-15 00:00 → 2014-01-14 00:00
@@ -146,7 +146,7 @@ load exactly the data used for the evaluation:
 from datasets import load_dataset
 
 dataset = load_dataset(
-    "Pierre918/predictive-maintenance-platform-dataset",
+    "ragjunior/predictive-maintenance-platform-dataset",
     "anomaly-detection",
     revision="f672bccea9ee79b777f2ee99f07f4a1e15e51e41",
 )
@@ -190,7 +190,7 @@ The C1 service downloads the artifact itself:
 uv run python -c "from c1_sensor_quality.anomaly_detector import AnomalyDetector; print(AnomalyDetector.load().repo_id)"
 ```
 
-Defaults: repository `Pierre918/maintenance-sensor-anomaly-predictor`, revision
+Defaults: repository `ragjunior/maintenance-sensor-anomaly-predictor`, revision
 `champion`, file `anomaly_detector_rf.pkl`. Override the repository or revision
 with `C1_ANOMALY_MODEL_REPO` and `C1_ANOMALY_MODEL_REVISION`.
 
@@ -200,7 +200,7 @@ Or from Python directly:
 from huggingface_hub import hf_hub_download
 
 path = hf_hub_download(
-    repo_id="Pierre918/maintenance-sensor-anomaly-predictor",
+    repo_id="ragjunior/maintenance-sensor-anomaly-predictor",
     filename="anomaly_detector_rf.pkl",
     revision="champion",
 )

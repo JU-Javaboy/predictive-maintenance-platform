@@ -14,7 +14,7 @@ sensor resolutions and the fleet share lookup) is a constant below.
 import pandas as pd
 
 #: Hugging Face repository that holds the deployed model artifact.
-DEFAULT_MODEL_REPO_ID = "Pierre918/maintenance-sensor-anomaly-predictor"
+DEFAULT_MODEL_REPO_ID = "ragjunior/maintenance-sensor-anomaly-predictor"
 
 #: Tag the service loads by default. Promotion moves it; rollback moves it back.
 DEFAULT_MODEL_REVISION = "champion"

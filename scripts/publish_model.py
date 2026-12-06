@@ -7,7 +7,7 @@ and moves the ``champion`` tag to the new commit:
 
     uv run python scripts/publish_model.py
     uv run python scripts/publish_model.py \
-        --tag champion --repo-id Pierre918/maintenance-sensor-anomaly-predictor
+        --tag champion --repo-id ragjunior/maintenance-sensor-anomaly-predictor
 
 Promotion is moving ``champion``; rollback is moving it back. The script refuses
 to publish a model whose estimator, labels, feature order or scikit-learn

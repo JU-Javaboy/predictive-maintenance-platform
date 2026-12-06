@@ -8,7 +8,7 @@ training code call it instead of defining their own dates.
 ## Published datasets
 
 The datasets live on Hugging Face
-(`Pierre918/predictive-maintenance-platform-dataset`):
+(`ragjunior/predictive-maintenance-platform-dataset`):
 
 | Config              | Tag                 | Splits                                |
 | ------------------- | ------------------- | ------------------------------------- |
@@ -69,7 +69,7 @@ from datasets import load_dataset
 from c1_sensor_quality.split import chronological_split
 
 df = load_dataset(
-    "Pierre918/predictive-maintenance-platform-dataset",
+    "ragjunior/predictive-maintenance-platform-dataset",
     "cleaned",
     revision="cleaned",
     split="full",

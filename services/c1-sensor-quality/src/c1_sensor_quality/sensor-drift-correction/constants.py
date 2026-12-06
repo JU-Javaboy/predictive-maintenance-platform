@@ -8,7 +8,7 @@ if it changes.
 """
 
 #: Hugging Face dataset repo and the revision that holds the cleaned data.
-HF_REPO_ID = "Pierre918/predictive-maintenance-platform-dataset"
+HF_REPO_ID = "ragjunior/predictive-maintenance-platform-dataset"
 HF_CLEANED_CONFIG = "cleaned"
 HF_CLEANED_TAG = "cleaned"
 
