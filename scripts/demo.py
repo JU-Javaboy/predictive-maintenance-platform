@@ -182,14 +182,26 @@ def main() -> int:
     args = parser.parse_args()
     base = args.url.rstrip("/")
 
-    step("1. Service is up and the model is loaded", args.pause)
-    for path in ("/health", "/ready", "/model"):
-        print(f"  GET {path:8} -> {call(base, 'GET', path)}")
+    step("1. Service is up and the deployed model is identified", args.pause)
+    for path in ("/health", "/ready"):
+        print(f"  GET {path:9} -> {call(base, 'GET', path)}")
+    model = json.loads(call(base, "GET", "/v1/model"))
+    verified = (
+        f"{GREEN}verified{RESET}" if model["artifact_verified"] else f"{RED}UNVERIFIED{RESET}"
+    )
+    print(f"  GET /v1/model -> {BOLD}{model['model_name']} v{model['model_version']}{RESET}")
+    print(
+        f"     trained {model['trained_at']} on {model['training_data_start']} .. {model['training_data_end']}"
+    )
+    print(
+        f"     artifact sha256 {model['artifact_sha256'][:12]}... ({verified} against its manifest)"
+    )
+    print(f"     labels {model['labels']}")
 
     main_rows = load_window(*MAIN_WINDOW)
     batch, truth = build_main_batch(main_rows)
     step(f"2. Send {len(batch['records'])} real test-year readings + injected faults", args.pause)
-    response = json.loads(call(base, "POST", "/quality/batches", batch))
+    response = json.loads(call(base, "POST", "/v1/quality/batches", batch))
     print_summary(response["summary"])
 
     items = response["records"]
@@ -226,7 +238,7 @@ def main() -> int:
         f"3. Send a batch where {missing}/{len(reject_batch['records'])} rows lost vibration",
         args.pause,
     )
-    response = json.loads(call(base, "POST", "/quality/batches", reject_batch))
+    response = json.loads(call(base, "POST", "/v1/quality/batches", reject_batch))
     print_summary(response["summary"])
     print(f"  reason: {response['summary']['reasons'][0]}")
 

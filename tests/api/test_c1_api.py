@@ -8,10 +8,12 @@ Covers five areas:
 5. Other HTTP errors (404, 405) and backward-compatible legacy routes
 """
 
+import json
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 import pytest
+from c1_sensor_quality.anomaly_detector.constants import DEFAULT_MODEL_PATH
 from c1_sensor_quality.main import app
 from c1_sensor_quality.monitoring import monitoring
 from fastapi.testclient import TestClient
@@ -121,8 +123,15 @@ def test_v1_model_returns_model_info() -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert "model_version" in body
-    assert "status" in body
+    manifest = json.loads(DEFAULT_MODEL_PATH.with_suffix(".json").read_text(encoding="utf-8"))
+    assert body["model_name"] == manifest["name"]
+    assert body["model_version"] == manifest["version"]
+    assert body["status"] == "loaded"
+    assert body["artifact_verified"] is True
+    assert body["artifact_sha256"] == manifest["artifact"]["sha256"]
+    assert body["training_data_start"] == manifest["training_data"]["start"]
+    assert body["training_data_end"] == manifest["training_data"]["end_exclusive"]
+    assert body["labels"] == manifest["labels"]
 
 
 # ==============================================================================

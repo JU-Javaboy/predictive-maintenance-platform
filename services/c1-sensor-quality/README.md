@@ -18,7 +18,9 @@ All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
   (`summary` plus `records` with predicted anomaly type, confidence and
   fallback status). Submit batches chronologically so the detector's
   seven-day same-machine history stays valid.
-- `GET /v1/model` reports the loaded model and its prediction labels.
+- `GET /v1/model` reports the deployed model: name, version, training data
+  window, the checksum of the loaded file and whether it matches the model's
+  manifest. See `docs/model-versioning.md`.
 - Legacy unversioned paths (`/quality/batches`, `/model`) still work for now
   so existing callers do not break, but they are marked deprecated.
 

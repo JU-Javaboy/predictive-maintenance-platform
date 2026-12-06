@@ -8,6 +8,8 @@ This module owns both so callers only provide a raw DataFrame.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import pickle
 import threading
@@ -39,6 +41,23 @@ def _resolve_path(explicit: str | Path | None, env_var: str, default: Path) -> P
     if explicit is not None:
         return Path(explicit)
     return Path(os.environ.get(env_var, default))
+
+
+def model_manifest_path(model_path: Path) -> Path:
+    """The version manifest lives next to the model: ``<name>.pkl`` -> ``<name>.json``."""
+    return model_path.with_suffix(".json")
+
+
+def load_model_manifest(model_path: Path) -> dict[str, Any] | None:
+    """Read the model's version manifest, or ``None`` when the model has none."""
+    manifest_path = model_manifest_path(model_path)
+    if not manifest_path.is_file():
+        return None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for key in ("name", "version"):
+        if not isinstance(manifest.get(key), str) or not manifest[key]:
+            raise ValueError(f"Model manifest {manifest_path} has no '{key}'.")
+    return manifest
 
 
 class AnomalyDetector:
@@ -76,6 +95,10 @@ class AnomalyDetector:
         self.model = model
         self.imputation_params = imputation_params
         self.labels = labels
+        #: Version manifest stored next to the model file (``None`` if absent).
+        self.manifest: dict[str, Any] | None = None
+        #: SHA-256 of the model file actually loaded (``None`` if not loaded from disk).
+        self.artifact_sha256: str | None = None
         self.repeat_index = repeat_index or MachineRepeatIndex(SENSORS, REPEAT_WINDOW)
         self._last_timestamp: pd.Timestamp | None = None
         self._lock = threading.Lock()
@@ -101,11 +124,22 @@ class AnomalyDetector:
             raise FileNotFoundError(
                 f"Anomaly model not found: {resolved_model}. Train it or set C1_ANOMALY_MODEL_PATH."
             )
-        with resolved_model.open("rb") as file:
-            model = pickle.load(file)
+        artifact = resolved_model.read_bytes()
+        model = pickle.loads(artifact)
 
         imputation_params = load_imputation_params(resolved_params)
-        return cls(model, imputation_params)
+        detector = cls(model, imputation_params)
+        detector.artifact_sha256 = hashlib.sha256(artifact).hexdigest()
+        detector.manifest = load_model_manifest(resolved_model)
+        return detector
+
+    @property
+    def artifact_verified(self) -> bool:
+        """True when the loaded file matches the checksum recorded in its manifest."""
+        if self.manifest is None or self.artifact_sha256 is None:
+            return False
+        recorded = self.manifest.get("artifact", {}).get("sha256")
+        return recorded == self.artifact_sha256
 
     def reset_history(self) -> None:
         """Forget the same-machine repetition history (start of a new stream)."""
