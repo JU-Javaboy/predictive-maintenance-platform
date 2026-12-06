@@ -1,10 +1,10 @@
+import itertools
+
 import numpy as np
 import pandas as pd
 
 
-def _affine_to_baseline(
-    seg: pd.Series, mu_base: float, std_base: float
-) -> pd.Series:
+def _affine_to_baseline(seg: pd.Series, mu_base: float, std_base: float) -> pd.Series:
     s = seg.astype(float)
     mu_seg = s.mean()
     std_seg = s.std(ddof=1)
@@ -83,9 +83,7 @@ def _find_recursive_splits(
     def resplit(start: int, end: int) -> None:
         if len(split_indices) >= max_splits or (end - start) < 2 * min_seg_size:
             return
-        k_local, reduction = _find_best_jump_split(
-            arr[start:end], min_seg_size=min_seg_size
-        )
+        k_local, reduction = _find_best_jump_split(arr[start:end], min_seg_size=min_seg_size)
         if k_local is not None and (reduction / full_sse) >= min_reduction_ratio:
             k_global = start + k_local
             split_indices.append(k_global)
@@ -127,12 +125,10 @@ def _calibrate_group(
     jump_flag = pd.Series(False, index=out.index, dtype=bool)
 
     boundaries = [0] + split_row_positions + [len(out)]
-    for seg_idx, (seg_start, seg_end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
+    for seg_idx, (seg_start, seg_end) in enumerate(itertools.pairwise(boundaries)):
         seg_valid = s.iloc[seg_start:seg_end].dropna()
         if not seg_valid.empty:
-            calibrated.loc[seg_valid.index] = _affine_to_baseline(
-                seg_valid, mu_base, std_base
-            )
+            calibrated.loc[seg_valid.index] = _affine_to_baseline(seg_valid, mu_base, std_base)
             segment_id.iloc[seg_start:seg_end] = seg_idx
 
     for pos in split_row_positions:

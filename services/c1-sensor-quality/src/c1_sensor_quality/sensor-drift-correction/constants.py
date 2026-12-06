@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+
 """
 Defines the constants used in the sensor drift correction module.
 The per machine baseline mean and standard deviation values are used to compute correction factors for sensor readings.
@@ -32,6 +33,8 @@ PER_MACHINE_VALUES = {
 }
 BASELINE_START = pd.Timestamp("2013-01-14 00:00:00")
 BASELINE_END = pd.Timestamp("2013-07-14 23:00:00")
-MINIMUM_REDUCTION_RATIO = 0.05  # How much the SEE must be reduced to consider the correction valid. 
-                                # If the reduction ratio is less than this value, the correction is not applied.
-OUTPUT_PATH = Path(__file__).resolve().parents[5] / "data" / "processed" / "corrected_sensor_drift_data.csv"
+MINIMUM_REDUCTION_RATIO = 0.05  # How much the SEE must be reduced to consider the correction valid.
+# If the reduction ratio is less than this value, the correction is not applied.
+OUTPUT_PATH = (
+    Path(__file__).resolve().parents[5] / "data" / "processed" / "corrected_sensor_drift_data.csv"
+)
