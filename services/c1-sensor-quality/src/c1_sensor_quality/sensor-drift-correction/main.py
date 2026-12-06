@@ -1,12 +1,12 @@
-from pathlib import Path
-
 import pandas as pd
 
 from .constants import (
     BASELINE_END,
     BASELINE_START,
+    HF_CLEANED_CONFIG,
+    HF_CLEANED_TAG,
+    HF_REPO_ID,
     MINIMUM_REDUCTION_RATIO,
-    OUTPUT_PATH,
     PER_MACHINE_VALUES,
 )
 from .sse_correction import _calibrate_group, _resolve_baseline
@@ -17,6 +17,9 @@ The module provides functions to identify drift, compute correction factors, and
 The main function, `correct_sensor_drift`, takes a DataFrame containing sensor readings and timestamps
 It then applies the correction factors to the sensor readings, adding a new column with the corrected values, and adding the
 appropriate flags.
+
+The cleaning output is read from Hugging Face. The corrected dataset is returned
+as a DataFrame; nothing is written to disk.
 """
 
 
@@ -29,7 +32,6 @@ def correct_sensor_drift(
     min_seg_size: int = 5,
     min_reduction_ratio: float = MINIMUM_REDUCTION_RATIO,
     max_splits: int = 10,
-    output_csv: str | Path | None = OUTPUT_PATH,
 ) -> pd.DataFrame:
     """
     Entry point for the sensor drift correction module. Takes a DataFrame
@@ -82,22 +84,23 @@ def correct_sensor_drift(
         )
 
     print(f"Sensor drift correction completed. Output DataFrame shape: {result.shape}")
-    if output_csv is not None:
-        out_path = Path(output_csv)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        cleaned = result.drop(columns=["Unnamed: 0"], errors="ignore")
-        cleaned.to_csv(out_path, index=False)
-        print(f"Wrote CSV to {out_path}", flush=True)
-
     return result
 
 
+def load_cleaned_dataset() -> pd.DataFrame:
+    """Reads the cleaned dataset from Hugging Face (config ``cleaned``, tag ``cleaned``).
+
+    ``datasets`` is a development dependency, so it is imported here rather than
+    at module level: the service runtime never reads the full dataset.
+    """
+    from datasets import load_dataset
+
+    dataset = load_dataset(HF_REPO_ID, HF_CLEANED_CONFIG, revision=HF_CLEANED_TAG, split="full")
+    return dataset.to_pandas()
+
+
 if __name__ == "__main__":
-    csv_path = (
-        Path(__file__).resolve().parents[5]
-        / "data/processed/cleaned_predictive_maintenance_data.csv"
-    )
-    df = pd.read_csv(csv_path)
+    df = load_cleaned_dataset()
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df = df.sort_values("timestamp")
     correct_sensor_drift(df)

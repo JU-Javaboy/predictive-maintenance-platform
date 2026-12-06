@@ -25,9 +25,48 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the branching and pull request workfl
 The C1 service has its own `pyproject.toml` and can be run independently with
 the command documented in its service directory.
 
+## Datasets
+
+The data lives on Hugging Face, not in Git:
+[Pierre918/predictive-maintenance-platform-dataset](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset).
+
+| Config            | Tag                 | Contents                                                       |
+| ----------------- | ------------------- | -------------------------------------------------------------- |
+| `cleaned`         | `raw`               | `data/cleaned/predictive_maintenance_data.csv` (flattened raw) |
+| `cleaned`         | `cleaned`           | `data/cleaned/predictive_maintenance_data.parquet`             |
+| `anomaly-detection` | `anomaly-detection` | `data/anomaly-detection/{train,validation,test}.parquet`      |
+
+Scripts and notebooks read a tagged revision, so the data a run used is always
+reproducible; `publish_raw_dataset.py` is the one-shot upload of the local raw
+file. Publish or refresh the datasets from the project root:
+
+```bash
+uv run python scripts/publish_raw_dataset.py   # local raw CSV -> raw tag (one-shot)
+uv run python scripts/clean_raw_data.py        # raw tag -> cleaned tag
+uv run python scripts/prepare_anomaly_data.py  # cleaned tag -> anomaly-detection tag
+```
+
+Read the cleaned data with the `datasets` library (a development dependency):
+
+```python
+from datasets import load_dataset
+
+df = load_dataset(
+    "Pierre918/predictive-maintenance-platform-dataset",
+    "cleaned",
+    revision="cleaned",
+    split="full",
+).to_pandas()
+```
+
+The dataset card is versioned as `docs/huggingface-dataset-card.md` and uploaded
+unchanged by the scripts.
+
 ## Data split
 
 The dataset must be split chronologically: the first two years are available
 for training and validation, while the final year is reserved exclusively for
 testing. Raw, processed, and model artifacts are intentionally kept outside
-the service packages.
+the service packages. The published `cleaned` split is named `full`; the
+anomaly-detection partitions are the `train`, `validation`, and `test` splits of
+the `anomaly-detection` config. See [docs/data-split.md](docs/data-split.md).

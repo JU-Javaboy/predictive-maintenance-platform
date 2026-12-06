@@ -60,7 +60,9 @@ Keep branches short-lived (a few days at most) to avoid big conflicts.
 ## Ground rules
 
 - Do not commit data files or trained models. `data/` and `models/` are kept
-  out of git except for `.gitkeep`.
+  out of git except for `.gitkeep`. The datasets live on Hugging Face
+  (`Pierre918/predictive-maintenance-platform-dataset`); publish changes with
+  the scripts in `scripts/` instead of committing data.
 - Respect the chronological data split described in
   [docs/data-split.md](docs/data-split.md). Never use test-year data for
   training or tuning.

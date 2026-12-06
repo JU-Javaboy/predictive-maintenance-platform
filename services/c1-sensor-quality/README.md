@@ -20,20 +20,25 @@ information.
 
 ## Clean the raw dataset
 
-Run these from the project root:
+The raw and cleaned datasets live on Hugging Face
+(`Pierre918/predictive-maintenance-platform-dataset`); no data file is
+committed to Git. Run these from the project root:
 
 ```bash
-git lfs pull                                  # get the raw CSV (stored with Git LFS)
-uv sync --all-packages                        # install everything
-uv run python scripts/clean_raw_data.py       # clean the data
+uv sync --all-packages                                # install everything
+uv run python scripts/clean_raw_data.py               # clean and publish
+uv run python scripts/clean_raw_data.py --no-publish  # clean and print the summary only
 ```
 
-- Input: `data/raw/predictive_maintenance_data.csv`
-- Output: `data/processed/cleaned_predictive_maintenance_data.csv`
+- Input: the `raw` tag of the dataset repo
+  (`data/cleaned/predictive_maintenance_data.csv`).
+- Output: the `cleaned` tag of the same repo
+  (`data/cleaned/predictive_maintenance_data.parquet`, config `cleaned`, split
+  `full`).
 - The output has the 18 original columns, plus `quality_disposition` (valid or repaired)
   and `quality_flags` (what we found or changed in that row).
 - The script prints a summary. If the data breaks a rule, it stops with a clear
-  message and saves no file.
+  message and publishes nothing.
 - Cleaning settings (thresholds, limits, medians) are in
   `src/c1_sensor_quality/imputation_params.json`.
 

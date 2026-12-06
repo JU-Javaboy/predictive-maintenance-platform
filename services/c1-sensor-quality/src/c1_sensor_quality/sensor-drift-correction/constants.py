@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pandas as pd
 
 """
@@ -8,6 +6,11 @@ The per machine baseline mean and standard deviation values are used to compute 
 The baseline start timestamp is used to identify the baseline period for reference, or to compute the baseline statistics 
 if it changes.
 """
+
+#: Hugging Face dataset repo and the revision that holds the cleaned data.
+HF_REPO_ID = "Pierre918/predictive-maintenance-platform-dataset"
+HF_CLEANED_CONFIG = "cleaned"
+HF_CLEANED_TAG = "cleaned"
 
 PER_MACHINE_VALUES = {
     "M001": {"baseline_mean": 1628.7352829881409, "baseline_std": 518.989},
@@ -35,6 +38,3 @@ BASELINE_START = pd.Timestamp("2013-01-14 00:00:00")
 BASELINE_END = pd.Timestamp("2013-07-14 23:00:00")
 MINIMUM_REDUCTION_RATIO = 0.05  # How much the SEE must be reduced to consider the correction valid.
 # If the reduction ratio is less than this value, the correction is not applied.
-OUTPUT_PATH = (
-    Path(__file__).resolve().parents[5] / "data" / "processed" / "corrected_sensor_drift_data.csv"
-)
