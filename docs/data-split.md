@@ -5,6 +5,22 @@ implementation: `chronological_split` in
 `services/c1-sensor-quality/src/c1_sensor_quality/split.py`. Notebooks and
 training code call it instead of defining their own dates.
 
+## Published datasets
+
+The datasets live on Hugging Face
+(`Pierre918/predictive-maintenance-platform-dataset`):
+
+| Config              | Tag                 | Splits                                |
+| ------------------- | ------------------- | ------------------------------------- |
+| `cleaned`           | `raw`               | `full` (flattened raw CSV)            |
+| `cleaned`           | `cleaned`           | `full` (all 525,600 cleaned rows)     |
+| `anomaly-detection` | `anomaly-detection` | `train`, `validation`, `test` (table) |
+
+The `anomaly-detection` splits follow the boundaries below and already contain
+the anomaly-detector features. They are built with one shared
+`MachineRepeatIndex`, so the 7-day same-machine history carries over from
+training to validation and test: every row sees only its own past.
+
 ## Boundaries
 
 Every interval is half-open: the start is included and the end is excluded.
@@ -43,7 +59,16 @@ the end of the training/validation period.
 ## Usage
 
 ```python
+from datasets import load_dataset
+
 from c1_sensor_quality.split import chronological_split
+
+df = load_dataset(
+    "Pierre918/predictive-maintenance-platform-dataset",
+    "cleaned",
+    revision="cleaned",
+    split="full",
+).to_pandas()
 
 train, validation, test = chronological_split(df)
 ```
@@ -58,8 +83,9 @@ The function:
 Rows with `anomaly_type == "missing_value"` are dropped by the anomaly notebook
 before fitting the classifier because C1 repairs them with deterministic rules.
 That filter is model-specific and happens after the split: the split itself
-still covers all 525,600 rows. This is why the fitted preprocessor records
-262,510 training rows instead of 263,040.
+still covers all 525,600 rows, and the published `anomaly-detection` splits keep
+every row too. This is why the fitted preprocessor records 262,510 training rows
+instead of 263,040.
 
 ## Checks
 

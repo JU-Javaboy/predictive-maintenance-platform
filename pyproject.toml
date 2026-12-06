@@ -13,7 +13,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "datasets>=5.2.0",
     "httpx2>=2.16.2",
+    "huggingface-hub>=2.6.0",
     "ipykernel>=6.29.0",
     "matplotlib>=3.9.0",
     "pytest>=8.3.0",
@@ -28,6 +30,7 @@ members = ["services/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = [
+    "scripts",
     "services/c1-sensor-quality/src",
 ]
 
