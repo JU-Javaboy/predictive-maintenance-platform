@@ -11,28 +11,16 @@ z-score scales fitted on the training slice, the guardrail thresholds, the
 sensor resolutions and the fleet share lookup) is a constant below.
 """
 
-from pathlib import Path
-
 import pandas as pd
 
+#: Hugging Face repository that holds the deployed model artifact.
+DEFAULT_MODEL_REPO_ID = "Pierre918/maintenance-sensor-anomaly-predictor"
 
-def _find_repo_root(start: Path) -> Path:
-    """Walk up from ``start`` until the repository root is found.
+#: Tag the service loads by default. Promotion moves it; rollback moves it back.
+DEFAULT_MODEL_REVISION = "champion"
 
-    The package may also be installed from a wheel (Docker); in that case there
-    is no repository root and the current working directory is the fallback.
-    Deployments should set the artifact paths explicitly through the
-    ``C1_ANOMALY_MODEL_PATH`` and ``C1_IMPUTATION_PARAMS_PATH`` variables.
-    """
-    for base in (start, *start.parents):
-        if (base / "pyproject.toml").is_file() and (base / "data").is_dir():
-            return base
-    return Path.cwd()
-
-
-# Service layout: <repo>/services/c1-sensor-quality/src/c1_sensor_quality/anomaly_detector
-REPO_ROOT = _find_repo_root(Path(__file__).resolve().parent)
-DEFAULT_MODEL_PATH = REPO_ROOT / "models" / "anomaly_detector_rf.pkl"
+#: File name inside the model repository.
+MODEL_FILENAME = "anomaly_detector_rf.pkl"
 
 OPERATING_MODES = ["NORMAL", "HIGH_LOAD", "IDLE", "OVERLOAD"]
 SENSORS = ["pressure", "rpm", "temperature", "vibration", "power"]

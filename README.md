@@ -62,6 +62,25 @@ df = load_dataset(
 The dataset card is versioned as `docs/huggingface-dataset-card.md` and uploaded
 unchanged by the scripts.
 
+## Models
+
+The C1 anomaly model lives on Hugging Face, not in Git:
+[Pierre918/maintenance-sensor-anomaly-predictor](https://huggingface.co/Pierre918/maintenance-sensor-anomaly-predictor).
+
+| Artifact                  | Tag        | Contents                                 |
+| ------------------------- | ---------- | ---------------------------------------- |
+| `anomaly_detector_rf.pkl` | `champion` | scikit-learn RandomForest deployed by C1 |
+
+The service downloads the `champion` revision at first use. Train and publish
+from the project root:
+
+```bash
+uv run python scripts/publish_model.py   # local pickle -> champion tag
+```
+
+See [docs/model-versioning.md](docs/model-versioning.md) for promotion and
+rollback.
+
 ## Data split
 
 The dataset must be split chronologically: the first two years are available

@@ -9,5 +9,4 @@ htmlcov/
 data/raw/*
 data/processed/*
 models/*
-!models/anomaly_detector_rf.pkl
 !.gitkeep
