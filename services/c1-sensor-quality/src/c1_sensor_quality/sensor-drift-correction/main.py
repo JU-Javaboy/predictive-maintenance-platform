@@ -1,7 +1,14 @@
-import pandas as pd
 from pathlib import Path
-import csv
-from .constants import BASELINE_END, MINIMUM_REDUCTION_RATIO, PER_MACHINE_VALUES, BASELINE_START, OUTPUT_PATH
+
+import pandas as pd
+
+from .constants import (
+    BASELINE_END,
+    BASELINE_START,
+    MINIMUM_REDUCTION_RATIO,
+    OUTPUT_PATH,
+    PER_MACHINE_VALUES,
+)
 from .sse_correction import _calibrate_group, _resolve_baseline
 
 """
@@ -11,7 +18,6 @@ The main function, `correct_sensor_drift`, takes a DataFrame containing sensor r
 It then applies the correction factors to the sensor readings, adding a new column with the corrected values, and adding the
 appropriate flags.
 """
-
 
 
 def correct_sensor_drift(
@@ -82,13 +88,15 @@ def correct_sensor_drift(
         cleaned = result.drop(columns=["Unnamed: 0"], errors="ignore")
         cleaned.to_csv(out_path, index=False)
         print(f"Wrote CSV to {out_path}", flush=True)
-        
 
     return result
 
 
 if __name__ == "__main__":
-    csv_path = Path(__file__).resolve().parents[5] / "data/processed/cleaned_predictive_maintenance_data.csv"
+    csv_path = (
+        Path(__file__).resolve().parents[5]
+        / "data/processed/cleaned_predictive_maintenance_data.csv"
+    )
     df = pd.read_csv(csv_path)
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df = df.sort_values("timestamp")
