@@ -49,15 +49,30 @@ uv run python scripts/clean_raw_data.py --no-publish  # clean and print the summ
 
 ## Anomaly detection
 
-The inference code is in `src/c1_sensor_quality/anomaly_detector/`. It uses:
+The inference code is in `src/c1_sensor_quality/anomaly_detector/`. The trained
+classifier is not stored in Git: it is downloaded from Hugging Face
+(`Pierre918/maintenance-sensor-anomaly-predictor`, tag `champion`) on first use.
+The frozen preprocessing stays local:
 
-- `models/anomaly_detector_rf.pkl` - the trained classifier;
 - `src/c1_sensor_quality/imputation_params.json` - the shared per-mode medians
   (the same file the cleaning rules use);
 - `src/c1_sensor_quality/anomaly_detector/constants.py` - the z-score scales,
   sensor resolutions and fleet-share lookup.
 
 Inference never recomputes a statistic from live data.
+
+| Environment variable          | Default                                             |
+| ----------------------------- | --------------------------------------------------- |
+| `C1_ANOMALY_MODEL_REPO`       | `Pierre918/maintenance-sensor-anomaly-predictor`    |
+| `C1_ANOMALY_MODEL_REVISION`   | `champion`                                          |
+| `C1_IMPUTATION_PARAMS_PATH`   | the packaged `imputation_params.json`               |
+
+The service needs outbound access to `huggingface.co`. There is no local default
+and no fallback: a failed download raises an error naming the repository,
+revision and file.
+
+Programmatically, `AnomalyDetector.load(repo_id="owner/model", revision="v2")`
+overrides the environment variables.
 
 Score a raw batch. Rows must contain `timestamp`, `machine_id`,
 `operating_mode` and the five sensor columns:
@@ -87,6 +102,18 @@ scored = detector.score(batch)
 # prepared features/evidence + predicted_anomaly_type, predicted_confidence
 ```
 
-`AnomalyDetector.load` looks for the model in `models/`. Override its location
-with `C1_ANOMALY_MODEL_PATH` and the shared settings file with
-`C1_IMPUTATION_PARAMS_PATH`.
+The loaded detector exposes its provenance: `repo_id`, `revision`, `commit_sha`,
+`filename`, `labels`, `n_features`, `sklearn_version` and `source`.
+
+### Publish a new model
+
+Train or export the pickle locally (the notebook writes
+`models/anomaly_detector_rf.pkl`), then run from the project root:
+
+```bash
+uv run python scripts/publish_model.py
+```
+
+The script validates the artifact, uploads it with the model card and moves the
+`champion` tag. See [docs/model-versioning.md](../../docs/model-versioning.md)
+for promotion, rollback and tag details.

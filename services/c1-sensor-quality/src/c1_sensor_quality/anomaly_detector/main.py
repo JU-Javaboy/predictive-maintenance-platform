@@ -21,7 +21,7 @@ from .inference import AnomalyDetector
 
 @lru_cache(maxsize=1)
 def get_detector() -> AnomalyDetector:
-    """Load the default detector once and reuse its repeat history."""
+    """Download and load the promoted detector once, then reuse its history."""
     return AnomalyDetector.load()
 
 
@@ -31,10 +31,10 @@ def detect_anomaly(
 ) -> pd.DataFrame:
     """Predict the anomaly type of every row in ``df``.
 
-    The first call loads ``models/anomaly_detector_rf.pkl`` and the shared
-    imputation settings, then keeps the 7-day same-machine history for later
-    calls.
-    Pass an explicit ``detector`` when you need another model or a fresh state.
+    The first call downloads the model artifact from Hugging Face, loads the
+    shared imputation settings, then keeps the 7-day same-machine history for
+    later calls. Pass an explicit ``detector`` when you need another model or a
+    fresh state.
     """
     active_detector = detector if detector is not None else get_detector()
     return active_detector.predict(df)
