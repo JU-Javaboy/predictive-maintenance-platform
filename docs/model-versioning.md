@@ -89,7 +89,9 @@ an older commit.
 
 - Data: `Pierre918/predictive-maintenance-platform-dataset`, tags `raw`,
   `cleaned` and `anomaly-detection`.
-- Model: `champion` points at the artifact trained from that dataset.
+- Model: `champion` points at the artifact trained from that dataset. The model
+  card pins the dataset commit SHA in its `model-index` metadata, so the link
+  stays accurate even when the dataset tag moves.
 - Code: the service declares the exact scikit-learn version used to pickle the
   model (`scikit-learn==1.9.1`) and validates the feature order against
   `FEATURES`.
