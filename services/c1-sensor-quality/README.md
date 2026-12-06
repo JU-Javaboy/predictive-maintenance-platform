@@ -26,7 +26,7 @@ Interactive API documentation is available at `/docs` (Swagger UI) and
 ## Clean the raw dataset
 
 The raw and cleaned datasets live on Hugging Face
-(`Pierre918/predictive-maintenance-platform-dataset`); no data file is
+(`ragjunior/predictive-maintenance-platform-dataset`); no data file is
 committed to Git. Run these from the project root:
 
 ```bash
@@ -51,7 +51,7 @@ uv run python scripts/clean_raw_data.py --no-publish  # clean and print the summ
 
 The inference code is in `src/c1_sensor_quality/anomaly_detector/`. The trained
 classifier is not stored in Git: it is downloaded from Hugging Face
-(`Pierre918/maintenance-sensor-anomaly-predictor`, tag `champion`) on first use.
+(`ragjunior/maintenance-sensor-anomaly-predictor`, tag `champion`) on first use.
 The frozen preprocessing stays local:
 
 - `src/c1_sensor_quality/imputation_params.json` - the shared per-mode medians
@@ -63,7 +63,7 @@ Inference never recomputes a statistic from live data.
 
 | Environment variable          | Default                                             |
 | ----------------------------- | --------------------------------------------------- |
-| `C1_ANOMALY_MODEL_REPO`       | `Pierre918/maintenance-sensor-anomaly-predictor`    |
+| `C1_ANOMALY_MODEL_REPO`       | `ragjunior/maintenance-sensor-anomaly-predictor`    |
 | `C1_ANOMALY_MODEL_REVISION`   | `champion`                                          |
 | `C1_IMPUTATION_PARAMS_PATH`   | the packaged `imputation_params.json`               |
 

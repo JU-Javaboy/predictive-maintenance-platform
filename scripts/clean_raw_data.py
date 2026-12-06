@@ -42,7 +42,7 @@ from pydantic import ValidationError
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CARD_PATH = PROJECT_ROOT / "docs" / "huggingface-dataset-card.md"
 
-REPO_ID = "Pierre918/predictive-maintenance-platform-dataset"
+REPO_ID = "ragjunior/predictive-maintenance-platform-dataset"
 RAW_TAG = "raw"
 RAW_PATH_IN_REPO = "data/cleaned/predictive_maintenance_data.csv"
 CLEANED_TAG = "cleaned"
