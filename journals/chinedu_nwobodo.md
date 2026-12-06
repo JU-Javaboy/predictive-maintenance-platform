@@ -31,3 +31,21 @@
 - Wrote 31 tests for the cleaning rules. All of them pass.
 - Refactored the code.
 - Planned how the API will receive new data batches. We will save a raw copy and a cleaned copy of every batch.
+
+## Week of 30 November 2026
+
+- Reviewed the team's recent C1 changes (FastAPI endpoints, monitoring, fallback checks, and the anomaly detector) to understand how everything is fitting together.
+- Worked on Issue #10 to give C1 clean, versioned API schemas:
+  - Moved our v1 request, response, and error models into `api/v1/schemas.py`.
+  - Kept `schemas.py` re-exporting those models so existing files and tests keep working without breaking.
+  - Added typed response models (`BatchResponse`, `HealthResponse`, `ReadinessResponse`, `ModelInfoResponse`) instead of returning plain dictionaries.
+  - Added a rule so `batch_id` cannot be empty.
+  - Added a standard error format (`ErrorResponse` and `ErrorDetail`) and error handlers in `main.py` so bad requests and HTTP errors always come back in the same clear JSON shape.
+  - Put the main routes under `/v1` (`/v1/quality/batches` and `/v1/model`) and kept the old paths working in the background (hidden from `/docs` to reduce noise and keep the doc tidy and easy to read) so teammates' code and tests still pass.
+- Updated the C1 README with the `/v1` routes and the error format.
+- Checked the live API docs UI (`/docs`), ran Ruff checks, and confirmed all 72 tests pass.
+- Worked on Issue #12 to add HTTP API tests for C1:
+  - Added a small `reset()` helper to `monitoring.py` so every API test starts with clean counters.
+  - Updated `/ready` so it switches to `degraded` when a batch is rejected and recovers back to `ready` once a healthy batch succeeds (instead of staying stuck on `degraded` forever).
+  - Wrote 15 HTTP API tests in `tests/api/test_c1_api.py` covering `/health`, `/ready` (including turning `degraded` and recovering), `/v1/model`, clean/empty/repaired/mixed batches, missing fields, wrong types, extra fields, broken JSON, and `404`/`405` structured error replies.
+  - Ran Ruff and pytest; all 87 tests pass.

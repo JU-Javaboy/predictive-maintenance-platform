@@ -7,18 +7,50 @@ uv run --directory services/c1-sensor-quality uvicorn c1_sensor_quality.main:app
 Planned endpoints include data validation, quality reports, and model
 information.
 
-## Operational endpoints
+## API endpoints
+
+### Version 1 (`v1`)
+
+All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
+
+- `POST /v1/quality/batches` cleans a batch of sensor rows, runs anomaly
+  inference on accepted and repaired records, and returns a `BatchResponse`
+  (`summary` plus `records` with predicted anomaly type, confidence and
+  fallback status). Submit batches chronologically so the detector's
+  seven-day same-machine history stays valid.
+- `GET /v1/model` reports the loaded model and its prediction labels.
+- Legacy unversioned paths (`/quality/batches`, `/model`) still work for now
+  so existing callers do not break, but they are marked deprecated.
+
+### Operational endpoints
 
 - `GET /health` confirms that the process is running.
 - `GET /ready` reports `ready` or `degraded` and verifies the model is loaded.
-- `GET /model` reports the loaded model and its prediction labels.
-- `POST /quality/batches` processes a batch, runs anomaly inference for accepted
-  and repaired records, and returns predicted anomaly type, confidence, fallback
-  status, and a quality summary. Submit batches chronologically so the detector's
-  seven-day same-machine history stays valid.
+  It becomes degraded after a batch is rejected and recovers after the next
+  healthy batch.
 - `GET /metrics` exposes C1 counters for batches, accepted/repaired/quarantined
   records, duplicates, model predictions, low-confidence predictions, and
   concept-drift warnings.
+
+### Error format
+
+When a request fails (for example, invalid JSON, wrong field types, or an
+unknown path), C1 returns one consistent JSON error shape (`ErrorResponse`):
+
+```json
+{
+  "code": "validation_error",
+  "message": "The request data is not valid.",
+  "details": [
+    {
+      "field": "records.0.temperature",
+      "message": "Input should be a valid number"
+    }
+  ]
+}
+```
+
+## Docker
 
 The Docker image includes the trained model. Build it from the repository root:
 

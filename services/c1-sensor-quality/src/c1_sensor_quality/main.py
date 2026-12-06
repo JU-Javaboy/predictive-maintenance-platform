@@ -1,14 +1,29 @@
+"""FastAPI app for the C1 Sensor Quality service."""
+
 import pandas as pd
-from fastapi import FastAPI
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from c1_sensor_quality.anomaly_detector import detect_anomaly, get_detector
+from c1_sensor_quality.api.v1.schemas import (
+    BatchRequest,
+    BatchResponse,
+    ErrorDetail,
+    ErrorResponse,
+    HealthResponse,
+    ModelInfoResponse,
+    ProcessedRecord,
+    ReadinessResponse,
+    RecordDisposition,
+)
 from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
 from c1_sensor_quality.monitoring import monitoring
 from c1_sensor_quality.quality import process_batch
-from c1_sensor_quality.schemas import BatchRequest, ProcessedRecord, RecordDisposition
 
 app = FastAPI(title="Sensor Quality Service", version="0.1.0")
+v1_router = APIRouter(prefix="/v1")
 
 PREDICTION_COLUMNS = (
     "timestamp",
@@ -64,40 +79,59 @@ def _add_model_predictions(processed: list[ProcessedRecord]) -> None:
     )
 
 
-@app.get("/health", tags=["operations"])
-def health() -> dict[str, str]:
-    return {"status": "ok", "service": "c1-sensor-quality"}
+# ==============================================================================
+# Error handlers (every error comes back in our standard ErrorResponse shape)
+# ==============================================================================
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Turns FastAPI validation errors into our standard ErrorResponse format."""
+    details = []
+    for err in exc.errors():
+        # Drop the leading "body" word so the field name is easier to read
+        parts = [str(part) for part in err.get("loc", ()) if part != "body"]
+        field_name = ".".join(parts) if parts else None
+        details.append(ErrorDetail(field=field_name, message=err["msg"]))
+
+    error = ErrorResponse(
+        code="validation_error",
+        message="The request data is not valid.",
+        details=details,
+    )
+    return JSONResponse(status_code=422, content=error.model_dump())
 
 
-@app.get("/ready", tags=["operations"])
-def readiness() -> dict[str, object]:
+@app.exception_handler(StarletteHTTPException)
+def handle_http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Turns HTTP errors (like 404 or 405) into our standard ErrorResponse format."""
+    code = "not_found" if exc.status_code == 404 else "http_error"
+    error = ErrorResponse(
+        code=code,
+        message=str(exc.detail),
+    )
+    return JSONResponse(status_code=exc.status_code, content=error.model_dump())
+
+
+# ==============================================================================
+# Operational endpoints (kept at root for Docker and monitoring tools)
+# ==============================================================================
+@app.get("/health", tags=["operations"], response_model=HealthResponse)
+def health() -> HealthResponse:
+    return HealthResponse(status="ok", service="c1-sensor-quality")
+
+
+@app.get("/ready", tags=["operations"], response_model=ReadinessResponse)
+def readiness() -> ReadinessResponse:
     get_detector()
     snapshot = monitoring.snapshot()
-    statuses = snapshot["batch_statuses"]
-    assert isinstance(statuses, dict)
-    return {
-        "status": "degraded" if statuses["rejected"] else "ready",
-        "service": "c1-sensor-quality",
-        "model_status": "loaded",
-        "batches_processed": snapshot["batches_total"],
-    }
-
-
-@app.get("/model", tags=["operations"])
-def model_information() -> dict[str, object]:
-    detector = get_detector()
-    return {
-        "model": "anomaly_detector_rf",
-        "status": "loaded",
-        "labels": detector.labels,
-    }
-
-
-@app.post("/quality/batches", tags=["quality"])
-def process_quality_batch(batch: BatchRequest) -> dict[str, object]:
-    processed, summary = process_batch(batch)
-    _add_model_predictions(processed)
-    return {"summary": summary, "records": processed}
+    batches_total = snapshot["batches_total"]
+    assert isinstance(batches_total, int)
+    status = "degraded" if snapshot["last_batch_status"] == "rejected" else "ready"
+    return ReadinessResponse(
+        status=status,
+        service="c1-sensor-quality",
+        model_status="loaded",
+        batches_processed=batches_total,
+    )
 
 
 @app.get("/metrics", tags=["operations"], response_class=PlainTextResponse)
@@ -107,3 +141,46 @@ def metrics() -> PlainTextResponse:
         media_type="text/plain",
         headers={"Cache-Control": "no-store"},
     )
+
+
+# ==============================================================================
+# Version 1 API endpoints (old unversioned paths stay active as deprecated backups)
+# ==============================================================================
+@v1_router.get("/model", tags=["operations"], response_model=ModelInfoResponse)
+@app.get(
+    "/model",
+    tags=["operations"],
+    response_model=ModelInfoResponse,
+    deprecated=True,
+    include_in_schema=False,
+)
+def model_information() -> ModelInfoResponse:
+    detector = get_detector()
+    return ModelInfoResponse(
+        model_version="anomaly_detector_rf",
+        status="loaded",
+        labels=detector.labels,
+    )
+
+
+@v1_router.post(
+    "/quality/batches",
+    tags=["quality"],
+    response_model=BatchResponse,
+    responses={422: {"model": ErrorResponse}},
+)
+@app.post(
+    "/quality/batches",
+    tags=["quality"],
+    response_model=BatchResponse,
+    responses={422: {"model": ErrorResponse}},
+    deprecated=True,
+    include_in_schema=False,
+)
+def process_quality_batch(batch: BatchRequest) -> BatchResponse:
+    processed, summary = process_batch(batch)
+    _add_model_predictions(processed)
+    return BatchResponse(summary=summary, records=processed)
+
+
+app.include_router(v1_router)
