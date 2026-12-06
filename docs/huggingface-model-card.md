@@ -4,6 +4,58 @@ library_name: scikit-learn
 pipeline_tag: tabular-classification
 datasets:
   - Pierre918/predictive-maintenance-platform-dataset
+metrics:
+  - accuracy
+  - precision
+  - recall
+  - f1
+model-index:
+  - name: C1 sensor anomaly detector
+    results:
+      - task:
+          type: tabular-classification
+          name: Tabular anomaly detection
+        dataset:
+          type: Pierre918/predictive-maintenance-platform-dataset
+          name: Predictive maintenance dataset (anomaly-detection, validation)
+          config: anomaly-detection
+          split: validation
+          revision: f672bccea9ee79b777f2ee99f07f4a1e15e51e41
+        metrics:
+          - type: accuracy
+            name: Validation accuracy
+            value: 1.0
+          - type: precision
+            name: Macro precision
+            value: 1.0
+          - type: recall
+            name: Macro recall
+            value: 1.0
+          - type: f1
+            name: Macro F1
+            value: 1.0
+      - task:
+          type: tabular-classification
+          name: Tabular anomaly detection
+        dataset:
+          type: Pierre918/predictive-maintenance-platform-dataset
+          name: Predictive maintenance dataset (anomaly-detection, test)
+          config: anomaly-detection
+          split: test
+          revision: f672bccea9ee79b777f2ee99f07f4a1e15e51e41
+        metrics:
+          - type: accuracy
+            name: Test accuracy
+            value: 1.0
+          - type: precision
+            name: Macro precision
+            value: 1.0
+          - type: recall
+            name: Macro recall
+            value: 1.0
+          - type: f1
+            name: Macro F1
+            value: 1.0
 tags:
   - predictive-maintenance
   - anomaly-detection
@@ -74,7 +126,9 @@ Hub and a code change; this repository holds the pickle alone.
 ## Training provenance
 
 - Dataset: `Pierre918/predictive-maintenance-platform-dataset`, config
-  `anomaly-detection`, tag `anomaly-detection`.
+  `anomaly-detection`, pinned at commit
+  [`f672bcce`](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset/tree/f672bccea9ee79b777f2ee99f07f4a1e15e51e41)
+  (tag `anomaly-detection`, [viewer](https://huggingface.co/datasets/Pierre918/predictive-maintenance-platform-dataset/viewer/anomaly-detection)).
 - Split: chronological, half-open intervals:
   - train: 2012-01-14 00:00 → 2013-07-15 00:00
   - validation: 2013-07-15 00:00 → 2014-01-14 00:00
@@ -84,6 +138,19 @@ Hub and a code change; this repository holds the pickle alone.
 - Estimator:
   `RandomForestClassifier(n_estimators=200, class_weight="balanced_subsample", random_state=42)`.
 - scikit-learn version used to fit and pickle: 1.9.1.
+
+The splits are published by `notebooks/anomaly_detection_exploration.ipynb`. To
+load exactly the data used for the evaluation:
+
+```python
+from datasets import load_dataset
+
+dataset = load_dataset(
+    "Pierre918/predictive-maintenance-platform-dataset",
+    "anomaly-detection",
+    revision="f672bccea9ee79b777f2ee99f07f4a1e15e51e41",
+)
+```
 
 ## Metrics
 
