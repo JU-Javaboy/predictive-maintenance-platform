@@ -426,17 +426,18 @@ def model_information() -> ModelInfoResponse:
     "/quality/batches",
     tags=["quality"],
     response_model=BatchResponse,
-    responses={422: {"model": ErrorResponse}},
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
 )
 @app.post(
     "/quality/batches",
     tags=["quality"],
     response_model=BatchResponse,
-    responses={422: {"model": ErrorResponse}},
+    responses={409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
     deprecated=True,
     include_in_schema=False,
 )
 def process_quality_batch(batch: BatchRequest) -> BatchResponse:
+    _ensure_chronological(batch)
     processed, summary = process_batch(batch)
     return BatchResponse(summary=summary, records=processed)
 

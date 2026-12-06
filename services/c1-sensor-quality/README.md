@@ -17,7 +17,9 @@ All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
   inference on accepted and repaired records, and returns a `BatchResponse`
   (`summary` plus `records` with predicted anomaly type, confidence and
   fallback status). Submit batches chronologically so the detector's
-  seven-day same-machine history stays valid.
+  seven-day same-machine history stays valid: a batch that starts before the
+  last accepted reading is refused with `409` and code `out_of_order_batch`,
+  and is not counted in the metrics.
 - `GET /v1/model` reports the deployed model: name, version, training data
   window, the checksum of the loaded file and whether it matches the model's
   manifest. See `docs/model-versioning.md`.

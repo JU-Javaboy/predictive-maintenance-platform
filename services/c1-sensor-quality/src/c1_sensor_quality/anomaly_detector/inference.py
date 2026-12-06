@@ -47,40 +47,40 @@ MODEL_REVISION_ENV = "C1_ANOMALY_MODEL_REVISION"
 IMPUTATION_PARAMS_PATH_ENV = "C1_IMPUTATION_PARAMS_PATH"
 
 
-def _download_model(repo_id: str, revision: str) -> Path:
-    """Download the artifact from the Hub, or raise one readable error."""
-    try:
-        return Path(
-            hf_hub_download(
-                repo_id=repo_id,
-                filename=MODEL_FILENAME,
-                revision=revision,
-            )
-        )
-    except (
-        EntryNotFoundError,
-        HfHubHTTPError,
-        LocalEntryNotFoundError,
-        OSError,
-        ValueError,
-    ) as error:
-        raise RuntimeError(
-            "Could not download the anomaly model from Hugging Face: "
-            f"repo={repo_id!r}, revision={revision!r}, file={MODEL_FILENAME!r}. "
-            "Check C1_ANOMALY_MODEL_REPO and C1_ANOMALY_MODEL_REVISION, then make "
-            "sure the service can reach huggingface.co. "
-            f"Original error: {error}"
-        ) from error
+def _resolve_path(explicit: str | Path | None, env_var: str, default: Path) -> Path:
+    """Explicit argument first, then environment override, then repository default."""
+    if explicit is not None:
+        return Path(explicit)
+    return Path(os.environ.get(env_var, default))
 
 
-def _resolve_commit_sha(repo_id: str, revision: str) -> str | None:
-    """Return the commit SHA the revision points to, or ``None`` if unknown.
+class OutOfOrderBatchError(ValueError):
+    """A batch starts before the previous batch ended.
 
-    Traceability must never be the reason a deployment fails to start.
+    The 7-day same-machine history only looks at the past, so batches must
+    arrive in chronological order. Subclasses ``ValueError`` so existing callers
+    that catch ``ValueError`` keep working.
     """
-    try:
-        info = HfApi().model_info(repo_id=repo_id, revision=revision)
-    except (EntryNotFoundError, HfHubHTTPError, LocalEntryNotFoundError, OSError, ValueError):
+
+    def __init__(self, earliest: pd.Timestamp, last_timestamp: pd.Timestamp):
+        self.earliest = earliest
+        self.last_timestamp = last_timestamp
+        super().__init__(
+            "Batches must be scored in chronological order: this batch starts "
+            f"at {earliest}, before the previous batch ended at "
+            f"{last_timestamp}. Call reset_history() to start over."
+        )
+
+
+def model_manifest_path(model_path: Path) -> Path:
+    """The version manifest lives next to the model: ``<name>.pkl`` -> ``<name>.json``."""
+    return model_path.with_suffix(".json")
+
+
+def load_model_manifest(model_path: Path) -> dict[str, Any] | None:
+    """Read the model's version manifest, or ``None`` when the model has none."""
+    manifest_path = model_manifest_path(model_path)
+    if not manifest_path.is_file():
         return None
     sha = getattr(info, "sha", None)
     return str(sha) if sha else None
@@ -249,20 +249,31 @@ class AnomalyDetector:
             self.repeat_index = MachineRepeatIndex(SENSORS, REPEAT_WINDOW)
             self._last_timestamp = None
 
+    @property
+    def last_timestamp(self) -> pd.Timestamp | None:
+        """Latest timestamp scored so far, or ``None`` for a fresh stream."""
+        return self._last_timestamp
+
+    def ensure_chronological(self, timestamps: pd.Series) -> None:
+        """Raise ``OutOfOrderBatchError`` if ``timestamps`` start before the last scored one.
+
+        Call it before doing any work for a batch, so an out-of-order batch is
+        refused before it changes any state.
+        """
+        if self._last_timestamp is None or timestamps.empty:
+            return
+        earliest = timestamps.min()
+        if pd.notna(earliest) and earliest < self._last_timestamp:
+            raise OutOfOrderBatchError(earliest, self._last_timestamp)
+
     def _prepare(self, frame: pd.DataFrame) -> pd.DataFrame:
         """Update the repeat history and return the full prepared frame."""
         with self._lock:
             timestamps = (
                 pd.to_datetime(frame["timestamp"]) if "timestamp" in frame.columns else None
             )
-            if timestamps is not None and self._last_timestamp is not None:
-                earliest = timestamps.min()
-                if pd.notna(earliest) and earliest < self._last_timestamp:
-                    raise ValueError(
-                        "Batches must be scored in chronological order: this batch starts "
-                        f"at {earliest}, before the previous batch ended at "
-                        f"{self._last_timestamp}. Call reset_history() to start over."
-                    )
+            if timestamps is not None:
+                self.ensure_chronological(timestamps)
 
             prepared = prepare_frame(frame, self.imputation_params, self.repeat_index)
 
