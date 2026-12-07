@@ -23,7 +23,7 @@ DEFAULT_MODEL_REVISION = "champion"
 MODEL_FILENAME = "anomaly_detector_rf.pkl"
 
 OPERATING_MODES = ["NORMAL", "HIGH_LOAD", "IDLE", "OVERLOAD"]
-SENSORS = ["pressure", "rpm", "temperature", "vibration", "power"]
+SENSORS = ["pressure", "rpm_corrected", "temperature", "vibration", "power"]
 
 OPERATING_MODE_CLASSES = {mode: index for index, mode in enumerate(OPERATING_MODES)}
 
@@ -59,28 +59,28 @@ FEATURES = [
 MODE_SENSOR_SCALES = {
     "NORMAL": {
         "pressure": 2.396497499590686,
-        "rpm": 25.186262879783143,
+        "rpm_corrected": 25.186262879783143,
         "temperature": 11.068097286475194,
         "vibration": 2.413352730897005,
         "power": 15.766554474168501,
     },
     "HIGH_LOAD": {
         "pressure": 2.404953763971218,
-        "rpm": 24.891443614401403,
+        "rpm_corrected": 24.891443614401403,
         "temperature": 11.098892456082067,
         "vibration": 2.4163267382199516,
         "power": 15.800736615145281,
     },
     "IDLE": {
         "pressure": 2.3997126655362018,
-        "rpm": 24.998563979466475,
+        "rpm_corrected": 24.998563979466475,
         "temperature": 10.98101959960603,
         "vibration": 2.408662675919117,
         "power": 15.724157162087536,
     },
     "OVERLOAD": {
         "pressure": 2.3938877934387155,
-        "rpm": 24.771198161615423,
+        "rpm_corrected": 24.771198161615423,
         "temperature": 10.961150237244917,
         "vibration": 2.4167123624928104,
         "power": 15.746947681326466,
@@ -93,7 +93,7 @@ MODE_SENSOR_SCALES = {
 #: median and scale.
 ZSCORE_BANDS = {
     "pressure": (-3.0, 2.25),
-    "rpm": (-5.0, 5.0),
+    "rpm_corrected": (-5.0, 5.0),
     "temperature": (-10.0, 10.0),
     "vibration": (-2.0, 2.5),
     "power": (-3.0, 2.5),
@@ -103,7 +103,7 @@ ZSCORE_BANDS = {
 #: on a coarser grid, which is the frozen-sensor signal.
 RESOLUTION_BASELINE = {
     "pressure": 12,
-    "rpm": 11,
+    "rpm_corrected": 11,
     "temperature": 13,
     "vibration": 14,
     "power": 12,
