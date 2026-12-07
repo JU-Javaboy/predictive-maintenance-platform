@@ -25,34 +25,54 @@ Interactive API documentation is available at `/docs` (Swagger UI) and
 
 ## Clean the raw dataset
 
-Run these from the project root:
+The raw and cleaned datasets live on Hugging Face
+(`ragjunior/predictive-maintenance-platform-dataset`); no data file is
+committed to Git. Run these from the project root:
 
 ```bash
-git lfs pull                                  # get the raw CSV (stored with Git LFS)
-uv sync --all-packages                        # install everything
-uv run python scripts/clean_raw_data.py       # clean the data
+uv sync --all-packages                                # install everything
+uv run python scripts/clean_raw_data.py               # clean and publish
+uv run python scripts/clean_raw_data.py --no-publish  # clean and print the summary only
 ```
 
-- Input: `data/raw/predictive_maintenance_data.csv`
-- Output: `data/processed/cleaned_predictive_maintenance_data.csv`
+- Input: the `raw` tag of the dataset repo
+  (`data/cleaned/predictive_maintenance_data.csv`).
+- Output: the `cleaned` tag of the same repo
+  (`data/cleaned/predictive_maintenance_data.parquet`, config `cleaned`, split
+  `full`).
 - The output has the 18 original columns, plus `quality_disposition` (valid or repaired)
   and `quality_flags` (what we found or changed in that row).
 - The script prints a summary. If the data breaks a rule, it stops with a clear
-  message and saves no file.
+  message and publishes nothing.
 - Cleaning settings (thresholds, limits, medians) are in
   `src/c1_sensor_quality/imputation_params.json`.
 
 ## Anomaly detection
 
-The inference code is in `src/c1_sensor_quality/anomaly_detector/`. It uses:
+The inference code is in `src/c1_sensor_quality/anomaly_detector/`. The trained
+classifier is not stored in Git: it is downloaded from Hugging Face
+(`ragjunior/maintenance-sensor-anomaly-predictor`, tag `champion`) on first use.
+The frozen preprocessing stays local:
 
-- `models/anomaly_detector_rf.pkl` - the trained classifier;
 - `src/c1_sensor_quality/imputation_params.json` - the shared per-mode medians
   (the same file the cleaning rules use);
 - `src/c1_sensor_quality/anomaly_detector/constants.py` - the z-score scales,
   sensor resolutions and fleet-share lookup.
 
 Inference never recomputes a statistic from live data.
+
+| Environment variable          | Default                                             |
+| ----------------------------- | --------------------------------------------------- |
+| `C1_ANOMALY_MODEL_REPO`       | `ragjunior/maintenance-sensor-anomaly-predictor`    |
+| `C1_ANOMALY_MODEL_REVISION`   | `champion`                                          |
+| `C1_IMPUTATION_PARAMS_PATH`   | the packaged `imputation_params.json`               |
+
+The service needs outbound access to `huggingface.co`. There is no local default
+and no fallback: a failed download raises an error naming the repository,
+revision and file.
+
+Programmatically, `AnomalyDetector.load(repo_id="owner/model", revision="v2")`
+overrides the environment variables.
 
 Score a raw batch. Rows must contain `timestamp`, `machine_id`,
 `operating_mode` and the five sensor columns:
@@ -82,6 +102,19 @@ scored = detector.score(batch)
 # prepared features/evidence + predicted_anomaly_type, predicted_confidence
 ```
 
-`AnomalyDetector.load` looks for the model in `models/`. Override its location
-with `C1_ANOMALY_MODEL_PATH` and the shared settings file with
-`C1_IMPUTATION_PARAMS_PATH`.
+The loaded detector exposes its provenance: `repo_id`, `revision`, `commit_sha`,
+`filename`, `labels`, `n_features`, `sklearn_version` and `source`.
+
+### Publish a new model
+
+Train or export the pickle locally (the notebook writes
+`models/anomaly_detector_rf.pkl`), then run from the project root:
+
+```bash
+uv run python scripts/publish_model.py --message "Retrain C1 detector"
+```
+
+The script validates the artifact, uploads it with the model card and moves the
+`champion` tag. `--message` is required; use `--notes` to describe what
+changed. See [docs/model-versioning.md](../../docs/model-versioning.md) for
+promotion, rollback and tag details.
