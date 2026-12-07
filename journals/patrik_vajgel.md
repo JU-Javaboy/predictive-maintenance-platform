@@ -17,3 +17,5 @@ I have now noticed that temperature contains the same jumps, but much more subtl
 I have started implementing the final artifact. I plan to keep it modular, in case I find a way to improve the detection/correction of data drift. Right now, I am planning to use the SSE error minimization, but I will try a KS test as well, to see if I can improve the detection, since the detection is off by a few data points due to the high variance of the data.
 
 I have done a preliminary implementation, but it has not been approved and pushed yet. 
+
+I have started on the task of documenting the testing done in the repo. This includes the unit tests, API tests, test coverage. 

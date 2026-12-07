@@ -1260,8 +1260,10 @@ name = "predictive-maintenance-platform"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "coverage" },
     { name = "matplotlib" },
     { name = "pandas" },
+    { name = "pytest-cov" },
     { name = "scikit-learn" },
 ]
 
@@ -1278,8 +1280,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "coverage", specifier = ">=7.17.2" },
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "pandas", specifier = ">=3.1.1" },
+    { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
 ]
 
