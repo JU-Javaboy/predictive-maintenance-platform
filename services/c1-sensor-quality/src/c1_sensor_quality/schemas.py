@@ -1,6 +1,6 @@
 """Backward-compatible re-exports of the C1 v1 schemas.
 
-The real schema definitions now live in c1_sensor_quality.api.v1.schemas.
+The real schema definitions live in c1_sensor_quality.api.v1.schemas.
 This file keeps existing imports working across the codebase.
 """
 
@@ -11,6 +11,7 @@ from c1_sensor_quality.api.v1.schemas import (
     ErrorResponse,
     HealthResponse,
     ModelInfoResponse,
+    ModelInformationResponse,
     ProcessedRecord,
     QualityReportSummary,
     ReadinessResponse,
@@ -25,6 +26,7 @@ __all__ = [
     "ErrorResponse",
     "HealthResponse",
     "ModelInfoResponse",
+    "ModelInformationResponse",
     "ProcessedRecord",
     "QualityReportSummary",
     "ReadinessResponse",

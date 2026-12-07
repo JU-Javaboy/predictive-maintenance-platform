@@ -6,7 +6,7 @@ __pycache__/
 htmlcov/
 *.py[cod]
 .DS_Store
+data/raw/*
 data/processed/*
 models/*
-!models/anomaly_detector_rf.pkl
 !.gitkeep

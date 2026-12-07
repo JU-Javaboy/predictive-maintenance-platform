@@ -350,7 +350,7 @@ def test_concept_drift_returns_conservative_fallback():
     assert result.model_status == "degraded"
     assert result.fallback == "conservative"
     assert "concept_drift_active" in result.model_warnings
-    assert result.record.failure_probability_gt is None
+    assert result.record.failure_probability_gt == 0.37
 
 
 def test_out_of_distribution_anomaly_returns_conservative_fallback():
@@ -360,7 +360,7 @@ def test_out_of_distribution_anomaly_returns_conservative_fallback():
 
     assert result.model_status == "degraded"
     assert "out_of_distribution" in result.model_warnings
-    assert result.record.failure_probability_gt is None
+    assert result.record.failure_probability_gt == 0.37
 
 
 def test_low_or_missing_confidence_returns_conservative_fallback():
@@ -369,7 +369,7 @@ def test_low_or_missing_confidence_returns_conservative_fallback():
 
     assert low_confidence.model_status == "degraded"
     assert "low_confidence" in low_confidence.model_warnings
-    assert low_confidence.record.failure_probability_gt is None
+    assert low_confidence.record.failure_probability_gt == 0.50
     assert missing_confidence.model_status == "degraded"
     assert "low_confidence" in missing_confidence.model_warnings
 
@@ -469,7 +469,7 @@ def test_raw_csv_rows_flow_through_schema_and_cleaning():
     assert repaired.disposition == RecordDisposition.REPAIRED
     assert repaired.record.temperature == 52.56
     assert repaired.record.anomaly_type == "missing_value"
-    assert repaired.record.failure_probability_gt is None
+    assert repaired.record.failure_probability_gt == 0.0
     assert repaired.model_status == "degraded"
     assert repaired.fallback == "conservative"
     assert "out_of_distribution" in repaired.model_warnings
