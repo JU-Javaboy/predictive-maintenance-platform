@@ -111,9 +111,10 @@ Train or export the pickle locally (the notebook writes
 `models/anomaly_detector_rf.pkl`), then run from the project root:
 
 ```bash
-uv run python scripts/publish_model.py
+uv run python scripts/publish_model.py --message "Retrain C1 detector"
 ```
 
 The script validates the artifact, uploads it with the model card and moves the
-`champion` tag. See [docs/model-versioning.md](../../docs/model-versioning.md)
-for promotion, rollback and tag details.
+`champion` tag. `--message` is required; use `--notes` to describe what
+changed. See [docs/model-versioning.md](../../docs/model-versioning.md) for
+promotion, rollback and tag details.

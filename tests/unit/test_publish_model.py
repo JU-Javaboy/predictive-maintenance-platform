@@ -126,7 +126,12 @@ def test_publish_commits_the_pickle_and_card_then_moves_the_tag(
     model_path = tmp_path / MODEL_FILENAME
     model_path.write_bytes(b"pickle")
 
-    revision = publish_model.publish(model_path, repo_id="owner/model", tag="champion")
+    revision = publish_model.publish(
+        model_path,
+        repo_id="owner/model",
+        tag="champion",
+        message="Publish the C1 anomaly detector",
+    )
 
     assert revision == "model-commit-sha"
     assert len(fake_api.commits) == 1
@@ -149,12 +154,81 @@ def test_publish_commits_the_pickle_and_card_then_moves_the_tag(
     ]
 
 
+def test_publish_uses_a_custom_message_and_notes(tmp_path: Path, fake_api: FakeApi) -> None:
+    model_path = tmp_path / MODEL_FILENAME
+    model_path.write_bytes(b"pickle")
+
+    publish_model.publish(
+        model_path,
+        repo_id="owner/model",
+        tag="champion",
+        message="Retrain C1 detector",
+        notes="Dataset commit f672bcce; macro F1 1.000 on validation.",
+    )
+
+    assert fake_api.commits[0]["commit_message"] == (
+        "Retrain C1 detector\n\nDataset commit f672bcce; macro F1 1.000 on validation."
+    )
+
+
+@pytest.mark.parametrize("notes", [None, "", "   "])
+def test_build_commit_message_omits_blank_notes(notes: str | None) -> None:
+    message = publish_model.build_commit_message("Retrain C1 detector", notes)
+
+    assert message == "Retrain C1 detector"
+
+
+def test_build_commit_message_rejects_an_empty_subject() -> None:
+    with pytest.raises(ValueError, match="must not be empty"):
+        publish_model.build_commit_message("   ")
+
+
+def test_main_forwards_message_and_notes(
+    tmp_path: Path, fake_api: FakeApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_path = tmp_path / MODEL_FILENAME
+    with model_path.open("wb") as file:
+        pickle.dump(_fitted_model(), file)
+    monkeypatch.setattr(publish_model, "LOCAL_MODEL_PATH", model_path)
+
+    exit_code = publish_model.main(
+        [
+            "--message",
+            "Retrain C1 detector",
+            "--notes",
+            "Dataset commit f672bcce.",
+        ]
+    )
+
+    assert exit_code == 0
+    assert fake_api.commits[0]["commit_message"] == (
+        "Retrain C1 detector\n\nDataset commit f672bcce."
+    )
+
+
+def test_main_requires_a_commit_message(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as error:
+        publish_model.main([])
+
+    assert error.value.code == 2
+    assert "--message" in capsys.readouterr().err
+
+
+def test_main_rejects_an_empty_commit_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(publish_model, "LOCAL_MODEL_PATH", Path("missing.pkl"))
+
+    assert publish_model.main(["--message", "   "]) == 1
+    assert "must not be empty" in capsys.readouterr().out
+
+
 def test_main_stops_when_the_local_model_is_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(publish_model, "LOCAL_MODEL_PATH", tmp_path / "missing.pkl")
 
-    assert publish_model.main([]) == 1
+    assert publish_model.main(["--message", "Retrain C1 detector"]) == 1
     assert "Model file not found" in capsys.readouterr().out
 
 
@@ -166,5 +240,5 @@ def test_main_stops_when_the_local_model_is_invalid(
         pickle.dump(object(), file)
     monkeypatch.setattr(publish_model, "LOCAL_MODEL_PATH", model_path)
 
-    assert publish_model.main([]) == 1
+    assert publish_model.main(["--message", "Retrain C1 detector"]) == 1
     assert "Model rejected" in capsys.readouterr().out

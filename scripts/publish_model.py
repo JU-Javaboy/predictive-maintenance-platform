@@ -5,9 +5,14 @@ committed to Git. This script reads the local, untracked
 ``models/anomaly_detector_rf.pkl``, validates it, commits it with the model card
 and moves the ``champion`` tag to the new commit:
 
-    uv run python scripts/publish_model.py
     uv run python scripts/publish_model.py \
-        --tag champion --repo-id ragjunior/maintenance-sensor-anomaly-predictor
+        --message "Retrain C1 detector on anomaly-detection f672bcce"
+    uv run python scripts/publish_model.py \
+        --tag champion --repo-id ragjunior/maintenance-sensor-anomaly-predictor \
+        --message "Retrain C1 detector"
+    uv run python scripts/publish_model.py \
+        --message "Retrain C1 detector" \
+        --notes "Dataset commit f672bcce; macro F1 1.000 on validation."
 
 Promotion is moving ``champion``; rollback is moving it back. The script refuses
 to publish a model whose estimator, labels, feature order or scikit-learn
@@ -78,6 +83,16 @@ def load_model(path: Path) -> RandomForestClassifier:
     return model
 
 
+def build_commit_message(message: str, notes: str | None = None) -> str:
+    """Return the commit subject, followed by the notes as the commit body."""
+    subject = message.strip()
+    if not subject:
+        raise ValueError("The commit message must not be empty.")
+
+    body = notes.strip() if notes else ""
+    return f"{subject}\n\n{body}" if body else subject
+
+
 def move_tag(api: HfApi, repo_id: str, tag: str, revision: str) -> None:
     """Point ``tag`` at ``revision``. A tag that does not exist yet is created."""
     try:
@@ -87,7 +102,13 @@ def move_tag(api: HfApi, repo_id: str, tag: str, revision: str) -> None:
     api.create_tag(repo_id=repo_id, tag=tag, revision=revision, repo_type="model")
 
 
-def publish(model_path: Path, repo_id: str, tag: str) -> str:
+def publish(
+    model_path: Path,
+    repo_id: str,
+    tag: str,
+    message: str,
+    notes: str | None = None,
+) -> str:
     """Commit the pickle and the model card, then move ``tag`` to that commit."""
     api = HfApi()
     commit = api.create_commit(
@@ -97,7 +118,7 @@ def publish(model_path: Path, repo_id: str, tag: str) -> str:
             CommitOperationAdd(path_in_repo=MODEL_FILENAME, path_or_fileobj=str(model_path)),
             CommitOperationAdd(path_in_repo=CARD_PATH_IN_REPO, path_or_fileobj=str(CARD_PATH)),
         ],
-        commit_message="Publish the C1 anomaly detector",
+        commit_message=build_commit_message(message, notes),
     )
     move_tag(api, repo_id, tag, commit.oid)
     return commit.oid
@@ -117,7 +138,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_MODEL_REPO_ID,
         help=f"model repository (default: {DEFAULT_MODEL_REPO_ID})",
     )
+    parser.add_argument(
+        "--message",
+        required=True,
+        help="commit subject naming the new model version (required)",
+    )
+    parser.add_argument(
+        "--notes",
+        help="optional commit body describing what changed in this version",
+    )
     args = parser.parse_args(argv)
+
+    if not args.message.strip():
+        print("The commit message must not be empty.")
+        return 1
 
     if not LOCAL_MODEL_PATH.is_file():
         print(f"Model file not found: {LOCAL_MODEL_PATH}")
@@ -129,7 +163,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Model rejected. {error}")
         return 1
 
-    revision = publish(LOCAL_MODEL_PATH, repo_id=args.repo_id, tag=args.tag)
+    revision = publish(
+        LOCAL_MODEL_PATH,
+        repo_id=args.repo_id,
+        tag=args.tag,
+        message=args.message,
+        notes=args.notes,
+    )
     print(f"Published {MODEL_FILENAME} and moved the '{args.tag}' tag to {revision}.")
     return 0
 
