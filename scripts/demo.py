@@ -24,7 +24,19 @@ from pathlib import Path
 
 from c1_sensor_quality.parser import read_csv_rows
 
-RAW_DATA_PATH = Path(__file__).resolve().parent.parent / "data/raw/predictive_maintenance_data.csv"
+LOCAL_RAW_DATA_PATH = (
+    Path(__file__).resolve().parent.parent / "data/raw/predictive_maintenance_data.csv"
+)
+
+
+def raw_data_path() -> Path:
+    """The raw CSV: a local copy if present, otherwise the dataset's ``raw`` tag on Hugging Face."""
+    if LOCAL_RAW_DATA_PATH.is_file():
+        return LOCAL_RAW_DATA_PATH
+    from clean_raw_data import download_raw_csv  # sibling script; imported lazily
+
+    return download_raw_csv()
+
 
 SENSOR_COLUMNS = ["temperature", "vibration", "pressure", "rpm", "power"]
 LIVE_COLUMNS = ["timestamp", "machine_id", "operating_mode", *SENSOR_COLUMNS]
@@ -75,15 +87,18 @@ def call(base_url: str, method: str, path: str, body: dict | None = None) -> str
 
 
 def load_window(start: str, end: str) -> list[dict]:
-    """Real rows with start <= timestamp <= end. Stops reading after the window."""
+    """Real rows with start <= timestamp <= end, sorted by timestamp.
+
+    The whole file is scanned: the published dataset is grouped by machine, so
+    rows are not in time order and the window cannot stop early.
+    """
     rows = []
-    with open(RAW_DATA_PATH, encoding="utf-8") as raw_file:
+    with open(raw_data_path(), encoding="utf-8") as raw_file:
         for _, row in read_csv_rows(raw_file):
             timestamp = row["timestamp"] or ""
-            if timestamp > end:
-                break
-            if timestamp >= start:
+            if start <= timestamp <= end:
                 rows.append(row)
+    rows.sort(key=lambda row: (row["timestamp"], row["machine_id"]))
     return rows
 
 
@@ -186,16 +201,9 @@ def main() -> int:
     for path in ("/health", "/ready"):
         print(f"  GET {path:9} -> {call(base, 'GET', path)}")
     model = json.loads(call(base, "GET", "/v1/model"))
-    verified = (
-        f"{GREEN}verified{RESET}" if model["artifact_verified"] else f"{RED}UNVERIFIED{RESET}"
-    )
-    print(f"  GET /v1/model -> {BOLD}{model['model_name']} v{model['model_version']}{RESET}")
-    print(
-        f"     trained {model['trained_at']} on {model['training_data_start']} .. {model['training_data_end']}"
-    )
-    print(
-        f"     artifact sha256 {model['artifact_sha256'][:12]}... ({verified} against its manifest)"
-    )
+    print(f"  GET /v1/model -> {BOLD}{model['model_name']} @ {model['model_version'][:12]}{RESET}")
+    print(f"     source {model['source']}: {model['repository']} (revision {model['revision']})")
+    print(f"     scikit-learn {model['sklearn_version']}")
     print(f"     labels {model['labels']}")
 
     main_rows = load_window(*MAIN_WINDOW)

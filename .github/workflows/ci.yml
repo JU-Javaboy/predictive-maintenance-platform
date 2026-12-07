@@ -28,7 +28,7 @@ jobs:
       - name: Run tests
         run: uv run pytest --cov --cov-report=term-missing
       - name: Build C1 Docker image
-        run: docker build -f services/c1-sensor-quality/Dockerfile -t c1-sensor-quality:test .
+        run: docker build -t c1-sensor-quality:test services/c1-sensor-quality
       - name: Docker health smoke test
         run: |
           docker run --detach --name c1-smoke -p 8001:8000 c1-sensor-quality:test

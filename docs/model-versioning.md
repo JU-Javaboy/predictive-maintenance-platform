@@ -1,92 +1,132 @@
 # Model versioning
 
-C1 treats its trained model as a versioned software artefact. Each model file
-has a manifest next to it that records its version, where it came from and how
-it scored. The service reads that manifest at startup, checks it against the
-file it actually loaded, and reports the result through the API.
+Model artifacts live on Hugging Face, not in Git:
 
-## Where things live
+- model repo:
+  [ragjunior/maintenance-sensor-anomaly-predictor](https://huggingface.co/ragjunior/maintenance-sensor-anomaly-predictor)
+- C1 artifact: `anomaly_detector_rf.pkl` (pickle, scikit-learn)
+- model card: `docs/huggingface-model-card.md`, published as the repo `README.md`
 
-| File | What it is |
-| --- | --- |
-| `models/anomaly_detector_rf.pkl` | The trained classifier that C1 loads. |
-| `models/anomaly_detector_rf.json` | Its manifest: version, SHA-256 checksum, training data window, hyperparameters, features, labels and evaluation results. |
-| `notebooks/anomaly_detection_exploration.ipynb` | The notebook that trains the model and writes the `.pkl` file. |
-| `docs/model-versioning.md` | This file: the versioning rules and the changelog below. |
+## Repository layout and tags
 
-The manifest always has the same name as the model, with `.json` in place of
-`.pkl`. A deployment that sets `C1_ANOMALY_MODEL_PATH` must put the matching
-manifest next to that file. The Docker image copies both.
+```text
+main (latest commit)
+├── README.md                  <- docs/huggingface-model-card.md
+└── anomaly_detector_rf.pkl
 
-## Which version is deployed
-
-`GET /v1/model` reports the model that is actually running:
-
-```json
-{
-  "model_name": "anomaly_detector_rf",
-  "model_version": "1.0.0",
-  "status": "loaded",
-  "artifact_verified": true,
-  "artifact_sha256": "99ac8043d58c3702d717a1c11f4aea4d12eb4133ae5b11afa8a760eb44238417",
-  "trained_at": "2026-11-25",
-  "training_data_start": "2012-01-14T00:00:00",
-  "training_data_end": "2013-07-15T00:00:00",
-  "labels": ["normal", "sensor_frozen", "sensor_spike"]
-}
+tags
+└── champion -> commit of the promoted model
 ```
 
-The checksum is calculated from the file C1 loaded, not copied from the
-manifest. When it does not match the manifest, `artifact_verified` is `false`
-and `status` is `unverified`: the model still serves, but someone replaced the
-file without recording a new version. When there is no manifest at all,
-`model_version` is `unknown`.
+- `champion` is the deployed model. The C1 service loads
+  `revision="champion"` by default.
+- Promotion is moving `champion` to another commit. No code change is needed.
+- Rollback is moving `champion` back to the previous commit.
+- A future variant is an extra tag (`variant/<name>`) pointing at its own
+  commit, with the same file layout. The publishing script already takes
+  `--tag`.
 
-## Version numbers
+## How the service resolves the artifact
 
-Versions follow `MAJOR.MINOR.PATCH`:
+`AnomalyDetector.load()` downloads from the Hub on first use. There is no local
+default and no fallback: if the download fails, loading fails with an error that
+names the repository, the revision and the file.
 
-- **MAJOR**: the model's inputs or outputs change, so callers or the
-  preprocessing must change too. Examples: a new or removed feature in
-  `FEATURES`, or a new label.
-- **MINOR**: the model is retrained or retuned with the same inputs and
-  outputs. Examples: new training window, different hyperparameters, a
-  different algorithm with the same features.
-- **PATCH**: nothing about the predictions changes. Examples: re-saving the same
-  model for a newer scikit-learn, or correcting the manifest.
+| Setting                     | Default                                          |
+| --------------------------- | ------------------------------------------------ |
+| `C1_ANOMALY_MODEL_REPO`     | `ragjunior/maintenance-sensor-anomaly-predictor` |
+| `C1_ANOMALY_MODEL_REVISION` | `champion`                                       |
+| `C1_IMPUTATION_PARAMS_PATH` | the packaged `imputation_params.json`            |
 
-## How to release a new model version
+The revision can be a tag or a commit SHA. The loader records the resolved
+commit SHA on the detector (`commit_sha`), so a deployment can be identified
+even though `champion` is mutable. If the Hub cannot report the SHA, loading
+still succeeds and `commit_sha` stays `None`.
 
-1. Train and save the model with the notebook.
-2. Update `models/anomaly_detector_rf.json`: bump `version`, and update
-   `trained_at`, `source.commit`, `training_data`, `algorithm` and
-   `evaluation`. Set `artifact.sha256` to the output of
-   `shasum -a 256 models/anomaly_detector_rf.pkl`.
-3. Add an entry to the changelog below that says what changed and why, and how
-   the evaluation results compare with the previous version.
-4. Run `uv run pytest`. `test_committed_model_matches_its_manifest` fails if the
-   model file and its manifest checksum disagree, so a model cannot be replaced
-   without a new version reaching CI.
+Programmatically, `AnomalyDetector.load(repo_id="owner/model", revision="v2")`
+overrides both environment variables.
 
-## Changelog
+`C1_IMPUTATION_PARAMS_PATH` is not a model fallback: it selects the frozen
+preprocessing medians, which stay in the service code.
 
-### 1.0.0 (2026-11-25)
+## Publish and promote
 
-First versioned model, added in commit `1afc3a7`.
+From the project root:
 
-- `RandomForestClassifier` (scikit-learn 1.9.1): 200 trees,
-  `class_weight="balanced_subsample"`, `random_state=42`.
-- 8 features: z-scores of the five sensors, `repeated_recently_any`,
-  `operating_mode_class` and `resolution_gap_max`.
-- Labels: `normal`, `sensor_frozen`, `sensor_spike`. `missing_value` rows are
-  repaired by deterministic rules and are not part of training.
-- Trained on 262,510 rows from 2012-01-14 to 2013-07-15 (exclusive). See
-  `docs/data-split.md` for the split.
-- Validation (2013-07-15 to 2014-01-14) and test (2014-01-14 to 2015-01-13)
-  both reached a macro F1 score and accuracy of 1.000.
+```bash
+uv sync --all-packages
+uv run python scripts/publish_model.py \
+  --message "Retrain C1 detector on the anomaly-detection commit f672bcce"
+```
 
-Those perfect scores come from a synthetic dataset where faults are easy to
-tell apart. In the training data, for example, every frozen reading is the
-literal value `5.0`. They are not an estimate of performance on real sensors,
-which is why C1 also has guardrails, a conservative fallback and concept-drift
-monitoring.
+The script:
+
+1. reads the local, untracked `models/anomaly_detector_rf.pkl`;
+2. validates the estimator type, the labels, the feature order and the
+   scikit-learn version;
+3. commits the pickle and the model card;
+4. moves the `champion` tag to the new commit and prints the commit SHA.
+
+The commit subject is required: `--message` names the version, and `--notes`
+optionally records what changed. The Hub commit history keeps both, so it is the
+change log for model versions:
+
+```bash
+uv run python scripts/publish_model.py \
+  --message "Retrain C1 detector on the anomaly-detection commit f672bcce" \
+  --notes "Features unchanged. Validation macro F1 1.000; test macro F1 1.000."
+```
+
+Promote a specific tag or repository with the CLI options:
+
+```bash
+uv run python scripts/publish_model.py --tag champion --message "Retrain C1 detector"
+uv run python scripts/publish_model.py --tag variant/experimental \
+  --repo-id owner/repo --message "Experimental detector variant"
+```
+
+Verify a publication:
+
+```bash
+hf repos tag list ragjunior/maintenance-sensor-anomaly-predictor --type model
+hf download ragjunior/maintenance-sensor-anomaly-predictor anomaly_detector_rf.pkl \
+  --revision champion --dry-run
+```
+
+Promotion and rollback use the same command: run the publish script to create a
+new commit and move `champion`, or move the tag directly with the Hub UI/CLI to
+an older commit.
+
+## Relationship between code, data and model versions
+
+- Data: `ragjunior/predictive-maintenance-platform-dataset`, tags `raw`,
+  `cleaned` and `anomaly-detection`.
+- Model: `champion` points at the artifact trained from that dataset. The model
+  card pins the dataset commit SHA in its `model-index` metadata, so the link
+  stays accurate even when the dataset tag moves.
+- Code: the service declares the exact scikit-learn version used to pickle the
+  model (`scikit-learn==1.9.1`) and validates the feature order against
+  `FEATURES`.
+
+A model is reproducible only when the data tag, the commit SHA behind the model
+tag and the service commit are all known. The model card records the training
+provenance; the loader records the deployed commit SHA. The model card is
+replaced at every publish, so the commit subject and `--notes` are the only
+per-version record of what changed.
+
+## Known limits
+
+- **Pickle is code execution.** Only load artifacts from this repository, and
+  prefer a pinned commit revision outside the demo.
+- **Mutable `champion`.** Promotion changes the deployed model without a code
+  change. The resolved SHA is the deployment's identity.
+- **Runtime network dependency.** The container ships no artifact and downloads
+  it at first use. It needs outbound access to `huggingface.co`.
+- **No offline fallback by design.** An unreachable Hub means the detector does
+  not load; the error says what to fix.
+- **scikit-learn version coupling.** The artifact is pickled with 1.9.1, so the
+  service pins that exact version. The loader records the artifact version and
+  warns when it differs from the running interpreter.
+- **Preprocessing stays in code.** A variant with different scales or features
+  would need a per-variant config on the Hub and a refactor of
+  `constants.py`, `features.py` and `guardrails.py`.
