@@ -68,8 +68,28 @@
 - **Tests run offline:** they use a small local model, so CI never depends on
   Hugging Face. 142 tests pass, and they also pass with the real model.
 - **Demo fixed** for the new setup: it downloads the data from Hugging Face.
-- **Sprint Review 2 PR:** scheduled to open automatically from `dev` into
-  `main` at 20:00 on 7 December.
+- **Sprint Review 2 PR:** opened from `dev` into `main` (#50); CI green and
+  merged.
+- **Prepared the slides:**
+  - Slide 6 (Deployment, mine) and slide 9 (Integration, mine): checked every
+    claim against the code and rewrote the speaker notes. Two bullets on
+    slide 6 claimed more than the code did (model loaded "at start", image
+    "pinned in uv.lock"), so I corrected them.
+  - Slide 8 (Model versioning, Pierre): removed an outdated TODO (`/v1/model`
+    already shows the Hugging Face commit) and wrote the speaker notes.
+- **Contract with C2:** C2 shared its OpenAPI spec. Compared it with ours and
+  found mismatches: `machine_id` is `"M005"` for us and `5` for C2,
+  operating modes are `HIGH_LOAD` for us and `"high load"` for C2, and our
+  anomaly label has a different name. Decided C1 converts before sending, so
+  C2 does not change. Sent our answers and three open questions to C2: our
+  `OVERLOAD` mode is not in their schema, what to do with fewer than 30 rows,
+  and their Docker service name.
+- **Reproducible Docker image (PR #51):** CI installed from `uv.lock`, but the
+  image installed from `pyproject.toml`, where only scikit-learn is pinned.
+  The image now runs `uv sync --locked` from the repository root, and a root
+  `.dockerignore` keeps `.venv` and data out. Checked that the image has the
+  same versions as `uv.lock` and passes the smoke test; CI green, waiting for
+  review.
 
 ## What I would present
 
@@ -82,3 +102,7 @@
    crashes.
 6. **Quality:** CI checks lint, formatting, 142 tests and the Docker image on
    every PR.
+7. **Reproducibility:** CI and the Docker image install the same locked
+   versions from `uv.lock`.
+8. **Integration:** C1's side is ready, C2's contract is mapped, and the C2
+   client with timeout, retry and fallback is the next step.
