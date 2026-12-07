@@ -21,7 +21,7 @@ from huggingface_hub import CommitOperationAdd, HfApi
 from huggingface_hub.utils import RevisionNotFoundError
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-LOCAL_RAW_PATH = PROJECT_ROOT / "data" / "raw" / "predictive_maintenance_data.csv"
+LOCAL_RAW_PATH = PROJECT_ROOT / "data" / "processed" / "corrected_sensor_drift_data.csv"
 CARD_PATH = PROJECT_ROOT / "docs" / "huggingface-dataset-card.md"
 
 REPO_ID = "ragjunior/predictive-maintenance-platform-dataset"
@@ -29,7 +29,7 @@ RAW_TAG = "raw"
 RAW_PATH_IN_REPO = "data/cleaned/predictive_maintenance_data.csv"
 CARD_PATH_IN_REPO = "README.md"
 
-EXPECTED_COLUMNS = 18
+EXPECTED_COLUMNS = 21
 EXPECTED_ROWS = 525_600
 
 
