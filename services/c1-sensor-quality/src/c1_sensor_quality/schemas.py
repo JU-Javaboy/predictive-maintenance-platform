@@ -464,6 +464,7 @@ class ValidationErrorResponse(BaseModel):
         description="One entry per validation error detected in the request.",
     )
 
+
 class CorrectedSensorRecord(BaseModel):
     """One raw sensor reading with the 18 columns of the source dataset.
 
@@ -611,26 +612,21 @@ class CorrectedSensorRecord(BaseModel):
         examples=[False],
     )
     rpm_corrected: float = Field(
-            default=False,
-            description=(
-                "RPM value corrected for sensor drift. "
-            ),
-            examples=[False],
+        default=False,
+        description=("RPM value corrected for sensor drift. "),
+        examples=[False],
     )
     quality_disposition: str | None = Field(
-                default=None,
-                description=(
-                    "Information on the quality of the sensor reading. "
-                ),
-                examples=["none"],
+        default=None,
+        description=("Information on the quality of the sensor reading. "),
+        examples=["none"],
     )
     quality_flags: str | None = Field(
-                    default=None,
-                    description=(
-                        "Flags indicating issues with the sensor reading. "
-                    ),
-                    examples=["none"],
-        )
+        default=None,
+        description=("Flags indicating issues with the sensor reading. "),
+        examples=["none"],
+    )
+
 
 class CorrectedBatchRequest(BaseModel):
     """A batch of raw sensor records submitted for validation and cleaning."""
@@ -659,6 +655,7 @@ class CorrectedBatchRequest(BaseModel):
             "response is sorted by machine ID and timestamp."
         ),
     )
+
 
 class CorrectedProcessedRecord(BaseModel):
     """One sensor record with its final disposition, flags, and model guardrails."""

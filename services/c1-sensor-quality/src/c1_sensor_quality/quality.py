@@ -20,7 +20,10 @@ import re
 from datetime import datetime
 
 from c1_sensor_quality.config import load_imputation_params
-from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
+from c1_sensor_quality.fallback import (
+    apply_conservative_fallback,
+    evaluate_model_behavior,
+)
 from c1_sensor_quality.monitoring import monitoring
 from c1_sensor_quality.schemas import (
     BatchRequest,
@@ -105,7 +108,9 @@ def validate_single_record(record: SensorRecord) -> ProcessedRecord:
         )
     if parsed_timestamp > datetime.now():
         return quarantine(
-            record, ["future_timestamp"], f"Timestamp '{record.timestamp}' is in the future."
+            record,
+            ["future_timestamp"],
+            f"Timestamp '{record.timestamp}' is in the future.",
         )
 
     # 3. Make the operating mode uppercase. An unknown mode gets a flag and becomes NORMAL.
@@ -181,7 +186,9 @@ def validate_single_record(record: SensorRecord) -> ProcessedRecord:
     )
 
 
-def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityReportSummary]:
+def process_batch(
+    batch: BatchRequest,
+) -> tuple[list[ProcessedRecord], QualityReportSummary]:
     """Cleans and checks a whole batch of rows.
 
     1. Works out how many rows have a missing sensor.
@@ -196,7 +203,11 @@ def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityRe
     total_received = len(batch.records)
     if total_received == 0:
         empty_summary = QualityReportSummary(
-            batch_id=batch.batch_id, received=0, accepted=0, quarantined=0, duplicates_excluded=0
+            batch_id=batch.batch_id,
+            received=0,
+            accepted=0,
+            quarantined=0,
+            duplicates_excluded=0,
         )
         monitoring.record_batch(empty_summary)
         return [], empty_summary
@@ -345,7 +356,10 @@ def process_batch(batch: BatchRequest) -> tuple[list[ProcessedRecord], QualityRe
     monitoring.record_batch(summary)
     return processed_rows, summary
 
-def process_batch_corrected(batch: CorrectedBatchRequest) -> tuple[list[CorrectedProcessedRecord], QualityReportSummary]:
+
+def process_batch_corrected(
+    batch: CorrectedBatchRequest,
+) -> tuple[list[CorrectedProcessedRecord], QualityReportSummary]:
     """Cleans and checks a whole batch of rows.
 
     1. Works out how many rows have a missing sensor.
@@ -360,7 +374,11 @@ def process_batch_corrected(batch: CorrectedBatchRequest) -> tuple[list[Correcte
     total_received = len(batch.records)
     if total_received == 0:
         empty_summary = QualityReportSummary(
-            batch_id=batch.batch_id, received=0, accepted=0, quarantined=0, duplicates_excluded=0
+            batch_id=batch.batch_id,
+            received=0,
+            accepted=0,
+            quarantined=0,
+            duplicates_excluded=0,
         )
         monitoring.record_batch(empty_summary)
         return [], empty_summary
@@ -509,7 +527,10 @@ def process_batch_corrected(batch: CorrectedBatchRequest) -> tuple[list[Correcte
     monitoring.record_batch(summary)
     return processed_rows, summary
 
-def validate_single_record_corrected(record: CorrectedSensorRecord) -> CorrectedProcessedRecord:
+
+def validate_single_record_corrected(
+    record: CorrectedSensorRecord,
+) -> CorrectedProcessedRecord:
     """Checks and cleans one row by itself. It does not look at other rows.
 
     The row comes back as quarantined if we cannot use it, needs_repair if a sensor
@@ -540,7 +561,9 @@ def validate_single_record_corrected(record: CorrectedSensorRecord) -> Corrected
         )
     if parsed_timestamp > datetime.now():
         return quarantine(
-            record, ["future_timestamp"], f"Timestamp '{record.timestamp}' is in the future."
+            record,
+            ["future_timestamp"],
+            f"Timestamp '{record.timestamp}' is in the future.",
         )
 
     # 3. Make the operating mode uppercase. An unknown mode gets a flag and becomes NORMAL.
