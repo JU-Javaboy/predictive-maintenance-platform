@@ -308,6 +308,79 @@ def test_unknown_route_and_wrong_method_return_structured_errors() -> None:
     assert wrong_method.json()["details"] == []
 
 
+def test_out_of_order_batch_returns_409_and_changes_nothing() -> None:
+    first = client.post(
+        "/v1/quality/batches",
+        json={
+            "batch_id": "in-order",
+            "records": [make_record_payload(timestamp="2012-01-14 10:00:00")],
+        },
+    )
+    assert first.status_code == 200
+    before = monitoring.snapshot()
+
+    late = client.post(
+        "/v1/quality/batches",
+        json={
+            "batch_id": "out-of-order",
+            "records": [make_record_payload(timestamp="2012-01-14 09:00:00")],
+        },
+    )
+
+    assert late.status_code == 409
+    body = late.json()
+    assert body["code"] == "out_of_order_batch"
+    assert "2012-01-14 10:00:00" in body["message"]
+    assert body["details"][0]["field"] == "records"
+    # A refused batch is not counted, and the service stays ready.
+    assert monitoring.snapshot() == before
+    assert client.get("/ready").json()["status"] == "ready"
+
+
+def test_in_order_batch_is_accepted_after_an_out_of_order_one() -> None:
+    for batch_id, timestamp, expected in (
+        ("first", "2012-01-14 10:00:00", 200),
+        ("too-early", "2012-01-14 09:00:00", 409),
+        ("next", "2012-01-14 11:00:00", 200),
+    ):
+        response = client.post(
+            "/v1/quality/batches",
+            json={"batch_id": batch_id, "records": [make_record_payload(timestamp=timestamp)]},
+        )
+        assert response.status_code == expected, batch_id
+
+
+def test_out_of_order_check_ignores_unparseable_timestamps() -> None:
+    client.post(
+        "/v1/quality/batches",
+        json={
+            "batch_id": "first",
+            "records": [make_record_payload(timestamp="2012-01-14 10:00:00")],
+        },
+    )
+
+    response = client.post(
+        "/v1/quality/batches",
+        json={
+            "batch_id": "broken-date",
+            "records": [
+                make_record_payload(timestamp="not-a-date"),
+                make_record_payload(timestamp="2012-01-14 11:00:00", machine_id="M002"),
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["summary"]["quarantined"] == 1
+
+
+def test_openapi_documents_the_409_response() -> None:
+    responses = client.get("/openapi.json").json()["paths"]["/v1/quality/batches"]["post"][
+        "responses"
+    ]
+    assert "409" in responses
+
+
 def test_legacy_routes_work_but_are_hidden_from_openapi_docs() -> None:
     legacy_model = client.get("/model")
     assert legacy_model.status_code == 200

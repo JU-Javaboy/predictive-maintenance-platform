@@ -45,6 +45,24 @@ MODEL_REVISION_ENV = "C1_ANOMALY_MODEL_REVISION"
 IMPUTATION_PARAMS_PATH_ENV = "C1_IMPUTATION_PARAMS_PATH"
 
 
+class OutOfOrderBatchError(ValueError):
+    """A batch starts before the previous batch ended.
+
+    The 7-day same-machine history only looks at the past, so batches must
+    arrive in chronological order. Subclasses ``ValueError`` so existing callers
+    that catch ``ValueError`` keep working.
+    """
+
+    def __init__(self, earliest: pd.Timestamp, last_timestamp: pd.Timestamp):
+        self.earliest = earliest
+        self.last_timestamp = last_timestamp
+        super().__init__(
+            "Batches must be scored in chronological order: this batch starts "
+            f"at {earliest}, before the previous batch ended at "
+            f"{last_timestamp}. Call reset_history() to start over."
+        )
+
+
 def _download_model(repo_id: str, revision: str) -> Path:
     """Download the artifact from the Hub, or raise one readable error."""
     try:
@@ -247,20 +265,31 @@ class AnomalyDetector:
             self.repeat_index = MachineRepeatIndex(SENSORS, REPEAT_WINDOW)
             self._last_timestamp = None
 
+    @property
+    def last_timestamp(self) -> pd.Timestamp | None:
+        """Latest timestamp scored so far, or ``None`` for a fresh stream."""
+        return self._last_timestamp
+
+    def ensure_chronological(self, timestamps: pd.Series) -> None:
+        """Raise ``OutOfOrderBatchError`` if ``timestamps`` start before the last scored one.
+
+        Call it before doing any work for a batch, so an out-of-order batch is
+        refused before it changes any state.
+        """
+        if self._last_timestamp is None or timestamps.empty:
+            return
+        earliest = timestamps.min()
+        if pd.notna(earliest) and earliest < self._last_timestamp:
+            raise OutOfOrderBatchError(earliest, self._last_timestamp)
+
     def _prepare(self, frame: pd.DataFrame) -> pd.DataFrame:
         """Update the repeat history and return the full prepared frame."""
         with self._lock:
             timestamps = (
                 pd.to_datetime(frame["timestamp"]) if "timestamp" in frame.columns else None
             )
-            if timestamps is not None and self._last_timestamp is not None:
-                earliest = timestamps.min()
-                if pd.notna(earliest) and earliest < self._last_timestamp:
-                    raise ValueError(
-                        "Batches must be scored in chronological order: this batch starts "
-                        f"at {earliest}, before the previous batch ended at "
-                        f"{self._last_timestamp}. Call reset_history() to start over."
-                    )
+            if timestamps is not None:
+                self.ensure_chronological(timestamps)
 
             prepared = prepare_frame(frame, self.imputation_params, self.repeat_index)
 

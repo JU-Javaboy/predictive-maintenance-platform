@@ -10,7 +10,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from c1_sensor_quality.anomaly_detector import detect_anomaly, get_detector
+from c1_sensor_quality.anomaly_detector import (
+    OutOfOrderBatchError,
+    detect_anomaly,
+    get_detector,
+)
 from c1_sensor_quality.api.v1.schemas import (
     BatchRequest,
     BatchResponse,
@@ -24,7 +28,7 @@ from c1_sensor_quality.api.v1.schemas import (
 )
 from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
 from c1_sensor_quality.monitoring import monitoring
-from c1_sensor_quality.quality import process_batch
+from c1_sensor_quality.quality import TIMESTAMP_FORMAT, process_batch
 
 API_DESCRIPTION = """
 C1 is the data-quality stage of the predictive-maintenance pipeline. It receives
@@ -61,7 +65,7 @@ work but are deprecated and hidden from this documentation.
 
 ### Errors
 
-Every failed request (404, 405, 422) returns the same `ErrorResponse` body with
+Every failed request (404, 405, 409, 422) returns the same `ErrorResponse` body with
 a machine-readable `code`, a `message`, and per-field `details`.
 
 ### Important behavior
@@ -190,6 +194,36 @@ def handle_http_error(_request: Request, exc: StarletteHTTPException) -> JSONRes
     return JSONResponse(status_code=exc.status_code, content=error.model_dump())
 
 
+@app.exception_handler(OutOfOrderBatchError)
+def handle_out_of_order_batch(_request: Request, exc: OutOfOrderBatchError) -> JSONResponse:
+    """A batch that starts before the previous one ended is a client error (409)."""
+    error = ErrorResponse(
+        code="out_of_order_batch",
+        message=(
+            "Batches must be sent in chronological order. This batch starts at "
+            f"{exc.earliest}, before the last accepted reading at {exc.last_timestamp}."
+        ),
+        details=[
+            ErrorDetail(
+                field="records",
+                message=f"Send readings later than {exc.last_timestamp}.",
+            )
+        ],
+    )
+    return JSONResponse(status_code=409, content=error.model_dump())
+
+
+def _ensure_chronological(batch: BatchRequest) -> None:
+    """Refuse an out-of-order batch before it is cleaned, counted or scored.
+
+    Only timestamps that parse are compared; rows with broken timestamps are
+    quarantined later by the quality rules.
+    """
+    raw = pd.Series([(record.timestamp or "").strip() for record in batch.records], dtype=str)
+    timestamps = pd.to_datetime(raw, format=TIMESTAMP_FORMAT, errors="coerce").dropna()
+    get_detector().ensure_chronological(timestamps)
+
+
 @app.get(
     "/health",
     tags=["operations"],
@@ -309,6 +343,13 @@ _BATCH_RESPONSES: dict[int | str, dict[str, object]] = {
             "returned even when `summary.status` is `rejected`."
         )
     },
+    409: {
+        "model": ErrorResponse,
+        "description": (
+            "The batch starts before the last accepted reading. Batches must be "
+            "sent in chronological order; the error code is `out_of_order_batch`."
+        ),
+    },
     422: {
         "model": ErrorResponse,
         "description": (
@@ -392,6 +433,8 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
     - `422`: the JSON body violates `BatchRequest` (unknown field, wrong type,
       missing required field, `NaN`, or `Infinity`). The body is an
       `ErrorResponse` with code `validation_error`.
+    - `409`: the batch starts before the last accepted reading. The body is an
+      `ErrorResponse` with code `out_of_order_batch`; the batch is not counted.
     - `500`: unexpected server error; the body is not guaranteed to be JSON.
 
     Row-level data problems never produce an error status. They are reported in
@@ -399,6 +442,7 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
     fields of the HTTP 200 response. HTTP 200 is also returned when the whole
     batch is rejected; inspect `summary.status`.
     """
+    _ensure_chronological(batch)
     processed, summary = process_batch(batch)
     _add_model_predictions(processed)
     return BatchResponse(summary=summary, records=processed)
