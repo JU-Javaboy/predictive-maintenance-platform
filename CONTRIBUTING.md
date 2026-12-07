@@ -59,8 +59,11 @@ Keep branches short-lived (a few days at most) to avoid big conflicts.
 
 ## Ground rules
 
-- Do not commit data files or trained models. `data/` and `models/` are kept
-  out of git except for `.gitkeep`.
+- Datasets and models live on Hugging Face. Do not commit data files or trained
+  models; `data/` and `models/` stay out of Git except for `.gitkeep`. Publish
+  changes with the scripts in `scripts/`:
+  - datasets: `ragjunior/predictive-maintenance-platform-dataset` (`publish_raw_dataset.py`, `clean_raw_data.py`); the `anomaly-detection` splits are published by `notebooks/anomaly_detection_exploration.ipynb`;
+  - model: `ragjunior/maintenance-sensor-anomaly-predictor` (`publish_model.py`, tag `champion`).
 - Respect the chronological data split described in
   [docs/data-split.md](docs/data-split.md). Never use test-year data for
   training or tuning.

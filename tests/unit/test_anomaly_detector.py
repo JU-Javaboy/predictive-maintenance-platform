@@ -6,21 +6,27 @@ coarse, and the same-machine repeat index must ignore other machines.
 """
 
 import json
+import os
 import pickle
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
 from c1_sensor_quality.anomaly_detector import (
     ANOMALY_TYPES,
     SENSORS,
     AnomalyDetector,
 )
+from c1_sensor_quality.anomaly_detector import inference as anomaly_inference
 from c1_sensor_quality.anomaly_detector.constants import (
-    DEFAULT_MODEL_PATH,
+    DEFAULT_MODEL_REPO_ID,
+    DEFAULT_MODEL_REVISION,
     FEATURES,
+    MODEL_FILENAME,
     OPERATING_MODES,
     SHARE_LOOKUP,
 )
@@ -31,6 +37,7 @@ from c1_sensor_quality.anomaly_detector.features import (
     transform,
 )
 from c1_sensor_quality.anomaly_detector.utils.values_repeated import MachineRepeatIndex
+from huggingface_hub.utils import EntryNotFoundError
 
 
 def _training_frame() -> pd.DataFrame:
@@ -112,6 +119,51 @@ def _imputation_params() -> dict[str, Any]:
 def _write_imputation_params(imputation_params: dict[str, Any], path: Path) -> Path:
     path.write_text(json.dumps(imputation_params), encoding="utf-8")
     return path
+
+
+@pytest.fixture(autouse=True)
+def _clear_model_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the developer's shell from changing the resolution under test."""
+    for variable in (
+        anomaly_inference.MODEL_REPO_ENV,
+        anomaly_inference.MODEL_REVISION_ENV,
+        anomaly_inference.IMPUTATION_PARAMS_PATH_ENV,
+    ):
+        monkeypatch.delenv(variable, raising=False)
+
+
+class _FakeHfApi:
+    """Stand-in for ``HfApi`` that reports a fixed commit SHA."""
+
+    def __init__(self, sha: str | None = "resolved-commit-sha") -> None:
+        self.sha = sha
+
+    def model_info(self, *, repo_id: str, revision: str) -> SimpleNamespace:
+        return SimpleNamespace(sha=self.sha)
+
+
+def _install_fake_hub(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    *,
+    sha: str | None = "resolved-commit-sha",
+    model: Any | None = None,
+) -> dict[str, Any]:
+    """Serve a local pickle instead of the Hub and record the download call."""
+    model = model or _RuleModel()
+    model_path = tmp_path / "downloaded.pkl"
+    with model_path.open("wb") as file:
+        pickle.dump(model, file)
+
+    calls: dict[str, Any] = {}
+
+    def fake_download(**kwargs: Any) -> str:
+        calls.update(kwargs)
+        return str(model_path)
+
+    monkeypatch.setattr(anomaly_inference, "hf_hub_download", fake_download)
+    monkeypatch.setattr(anomaly_inference, "HfApi", lambda: _FakeHfApi(sha))
+    return calls
 
 
 @pytest.fixture()
@@ -355,110 +407,160 @@ def test_model_with_other_features_is_rejected(
         AnomalyDetector(_WrongFeaturesModel(), imputation_params)
 
 
-def test_detector_loads_from_explicit_paths(
-    imputation_params: dict[str, Any], tmp_path: Path
+def test_detector_downloads_the_promoted_model_by_default(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    model_path = tmp_path / "model.pkl"
-    with model_path.open("wb") as file:
-        pickle.dump(_RuleModel(), file)
+    calls = _install_fake_hub(monkeypatch, tmp_path)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
+    )
+
+    detector = AnomalyDetector.load(imputation_params_path=imputation_params_path)
+
+    assert calls == {
+        "repo_id": DEFAULT_MODEL_REPO_ID,
+        "filename": MODEL_FILENAME,
+        "revision": DEFAULT_MODEL_REVISION,
+    }
+    assert detector.labels == ANOMALY_TYPES
+    assert detector.source == "huggingface"
+    frame = pd.DataFrame([_row("2012-02-01", "M001", 5.0)])
+    assert detector.predict(frame)["anomaly_type"].iloc[0] == "sensor_frozen"
+
+
+def test_repo_and_revision_can_be_overridden_by_environment(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(anomaly_inference.MODEL_REPO_ENV, "someone/other-model")
+    monkeypatch.setenv(anomaly_inference.MODEL_REVISION_ENV, "variant/experimental")
+    calls = _install_fake_hub(monkeypatch, tmp_path)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
+    )
+
+    detector = AnomalyDetector.load(imputation_params_path=imputation_params_path)
+
+    assert calls["repo_id"] == "someone/other-model"
+    assert calls["revision"] == "variant/experimental"
+    assert detector.repo_id == "someone/other-model"
+    assert detector.revision == "variant/experimental"
+
+
+def test_explicit_repo_and_revision_win_over_environment(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(anomaly_inference.MODEL_REPO_ENV, "env/other-model")
+    monkeypatch.setenv(anomaly_inference.MODEL_REVISION_ENV, "env-revision")
+    calls = _install_fake_hub(monkeypatch, tmp_path)
     imputation_params_path = _write_imputation_params(
         imputation_params, tmp_path / "imputation_params.json"
     )
 
     detector = AnomalyDetector.load(
-        model_path=model_path, imputation_params_path=imputation_params_path
+        repo_id="explicit/model",
+        revision="explicit-revision",
+        imputation_params_path=imputation_params_path,
     )
 
-    assert detector.labels == ANOMALY_TYPES
-    frame = pd.DataFrame([_row("2012-02-01", "M001", 5.0)])
-    assert detector.predict(frame)["anomaly_type"].iloc[0] == "sensor_frozen"
+    assert calls["repo_id"] == "explicit/model"
+    assert calls["revision"] == "explicit-revision"
+    assert detector.repo_id == "explicit/model"
+    assert detector.revision == "explicit-revision"
 
 
-def test_missing_model_file_has_a_readable_error(
-    imputation_params: dict[str, Any], tmp_path: Path
+def test_loading_records_the_deployed_artifact_provenance(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _install_fake_hub(monkeypatch, tmp_path, sha="deadbeef")
     imputation_params_path = _write_imputation_params(
         imputation_params, tmp_path / "imputation_params.json"
     )
 
-    with pytest.raises(FileNotFoundError, match="Anomaly model not found"):
-        AnomalyDetector.load(
-            model_path=tmp_path / "missing.pkl",
-            imputation_params_path=imputation_params_path,
-        )
+    detector = AnomalyDetector.load(imputation_params_path=imputation_params_path)
+
+    assert detector.repo_id == DEFAULT_MODEL_REPO_ID
+    assert detector.revision == DEFAULT_MODEL_REVISION
+    assert detector.commit_sha == "deadbeef"
+    assert detector.filename == MODEL_FILENAME
+    assert detector.n_features == len(FEATURES)
+    assert detector.sklearn_version == sklearn.__version__
+    assert detector.source == "huggingface"
 
 
-def _load_with_manifest(
-    imputation_params: dict[str, Any], tmp_path: Path, manifest: dict[str, Any] | None
-) -> AnomalyDetector:
-    model_path = tmp_path / "model.pkl"
-    with model_path.open("wb") as file:
-        pickle.dump(_RuleModel(), file)
-    if manifest is not None:
-        (tmp_path / "model.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return AnomalyDetector.load(
-        model_path=model_path,
-        imputation_params_path=_write_imputation_params(
-            imputation_params, tmp_path / "imputation_params.json"
-        ),
+def test_missing_commit_sha_does_not_break_loading(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class UnavailableApi:
+        def model_info(self, *, repo_id: str, revision: str) -> SimpleNamespace:
+            raise OSError("metadata unavailable")
+
+    _install_fake_hub(monkeypatch, tmp_path)
+    monkeypatch.setattr(anomaly_inference, "HfApi", UnavailableApi)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
     )
 
+    detector = AnomalyDetector.load(imputation_params_path=imputation_params_path)
 
-def test_detector_verifies_model_file_against_its_manifest(
-    imputation_params: dict[str, Any], tmp_path: Path
+    assert detector.commit_sha is None
+    assert detector.source == "huggingface"
+
+
+def test_download_failure_names_the_repo_revision_and_file(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    unverified = _load_with_manifest(imputation_params, tmp_path, manifest=None)
-    assert unverified.manifest is None
-    assert not unverified.artifact_verified
+    def unreachable(**kwargs: Any) -> str:
+        raise OSError("network unreachable")
 
-    manifest = {
-        "name": "rule_model",
-        "version": "2.1.0",
-        "artifact": {"sha256": unverified.artifact_sha256},
-    }
-    verified = _load_with_manifest(imputation_params, tmp_path, manifest=manifest)
-    assert verified.manifest is not None
-    assert verified.manifest["version"] == "2.1.0"
-    assert verified.artifact_verified
+    monkeypatch.setattr(anomaly_inference, "hf_hub_download", unreachable)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
+    )
+
+    with pytest.raises(RuntimeError) as error:
+        AnomalyDetector.load(imputation_params_path=imputation_params_path)
+
+    message = str(error.value)
+    assert DEFAULT_MODEL_REPO_ID in message
+    assert DEFAULT_MODEL_REVISION in message
+    assert MODEL_FILENAME in message
+    assert "network unreachable" in message
 
 
-def test_detector_flags_a_model_file_that_does_not_match_its_manifest(
-    imputation_params: dict[str, Any], tmp_path: Path
+def test_missing_repository_or_revision_has_a_readable_error(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    manifest = {"name": "rule_model", "version": "2.1.0", "artifact": {"sha256": "0" * 64}}
+    def not_found(**kwargs: Any) -> str:
+        raise EntryNotFoundError("Entry not found")
 
-    detector = _load_with_manifest(imputation_params, tmp_path, manifest=manifest)
+    monkeypatch.setattr(anomaly_inference, "hf_hub_download", not_found)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
+    )
 
-    assert detector.manifest is not None
-    assert not detector.artifact_verified
+    with pytest.raises(RuntimeError, match="Could not download the anomaly model"):
+        AnomalyDetector.load(imputation_params_path=imputation_params_path)
 
 
-def test_manifest_without_a_version_is_rejected(
-    imputation_params: dict[str, Any], tmp_path: Path
+def test_sklearn_version_mismatch_warns_but_still_loads(
+    imputation_params: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(ValueError, match="has no 'version'"):
-        _load_with_manifest(imputation_params, tmp_path, manifest={"name": "rule_model"})
+    model = _RuleModel()
+    model._sklearn_version = "0.0.1"
+    _install_fake_hub(monkeypatch, tmp_path, model=model)
+    imputation_params_path = _write_imputation_params(
+        imputation_params, tmp_path / "imputation_params.json"
+    )
+
+    with pytest.warns(RuntimeWarning, match="pickled with scikit-learn 0.0.1"):
+        detector = AnomalyDetector.load(imputation_params_path=imputation_params_path)
+
+    assert detector.sklearn_version == "0.0.1"
 
 
 @pytest.mark.skipif(
-    not DEFAULT_MODEL_PATH.is_file(),
-    reason="trained model is not present",
-)
-def test_committed_model_matches_its_manifest() -> None:
-    """Replacing the model file without updating its manifest must fail CI."""
-    detector = AnomalyDetector.load()
-
-    assert detector.manifest is not None
-    assert detector.artifact_verified, (
-        "models/anomaly_detector_rf.pkl changed but its manifest was not updated: "
-        "bump the version and checksum in models/anomaly_detector_rf.json "
-        "and add a changelog entry to docs/model-versioning.md."
-    )
-
-
-@pytest.mark.skipif(
-    not DEFAULT_MODEL_PATH.is_file(),
-    reason="trained model is not present",
+    os.environ.get("C1_TEST_HF_MODEL") != "1",
+    reason="set C1_TEST_HF_MODEL=1 to download the real model from Hugging Face",
 )
 def test_saved_model_runs_end_to_end() -> None:
     detector = AnomalyDetector.load()
@@ -466,5 +568,8 @@ def test_saved_model_runs_end_to_end() -> None:
 
     result = detector.predict(frame)
 
+    assert detector.repo_id == DEFAULT_MODEL_REPO_ID
+    assert detector.revision == DEFAULT_MODEL_REVISION
+    assert detector.source == "huggingface"
     assert result["anomaly_type"].iloc[0] in ANOMALY_TYPES
     assert 0.0 <= result["anomaly_confidence"].iloc[0] <= 1.0
