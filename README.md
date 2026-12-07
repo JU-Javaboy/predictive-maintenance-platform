@@ -79,7 +79,8 @@ The service downloads the `champion` revision at first use. Train and publish
 from the project root:
 
 ```bash
-uv run python scripts/publish_model.py   # local pickle -> champion tag
+# local pickle -> champion tag
+uv run python scripts/publish_model.py --message "Retrain C1 detector"
 ```
 
 See [docs/model-versioning.md](docs/model-versioning.md) for promotion and

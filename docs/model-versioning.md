@@ -55,7 +55,8 @@ From the project root:
 
 ```bash
 uv sync --all-packages
-uv run python scripts/publish_model.py
+uv run python scripts/publish_model.py \
+  --message "Retrain C1 detector on the anomaly-detection commit f672bcce"
 ```
 
 The script:
@@ -66,11 +67,22 @@ The script:
 3. commits the pickle and the model card;
 4. moves the `champion` tag to the new commit and prints the commit SHA.
 
+The commit subject is required: `--message` names the version, and `--notes`
+optionally records what changed. The Hub commit history keeps both, so it is the
+change log for model versions:
+
+```bash
+uv run python scripts/publish_model.py \
+  --message "Retrain C1 detector on the anomaly-detection commit f672bcce" \
+  --notes "Features unchanged. Validation macro F1 1.000; test macro F1 1.000."
+```
+
 Promote a specific tag or repository with the CLI options:
 
 ```bash
-uv run python scripts/publish_model.py --tag champion
-uv run python scripts/publish_model.py --tag variant/experimental --repo-id owner/repo
+uv run python scripts/publish_model.py --tag champion --message "Retrain C1 detector"
+uv run python scripts/publish_model.py --tag variant/experimental \
+  --repo-id owner/repo --message "Experimental detector variant"
 ```
 
 Verify a publication:
@@ -98,7 +110,9 @@ an older commit.
 
 A model is reproducible only when the data tag, the commit SHA behind the model
 tag and the service commit are all known. The model card records the training
-provenance; the loader records the deployed commit SHA.
+provenance; the loader records the deployed commit SHA. The model card is
+replaced at every publish, so the commit subject and `--notes` are the only
+per-version record of what changed.
 
 ## Known limits
 
