@@ -62,7 +62,7 @@ unknown path), C1 returns one consistent JSON error shape (`ErrorResponse`):
 ## Docker
 
 ```bash
-docker build -t c1-sensor-quality services/c1-sensor-quality
+docker build -f services/c1-sensor-quality/Dockerfile -t c1-sensor-quality .
 ```
 
 The image does not contain the model: the service downloads it from Hugging
