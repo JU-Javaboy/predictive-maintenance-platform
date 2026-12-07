@@ -4,19 +4,24 @@
 uv run --directory services/c1-sensor-quality uvicorn c1_sensor_quality.main:app --reload
 ```
 
-Planned endpoints include data validation, quality reports, and model
-information.
-
 ## Operational endpoints
+
+Interactive API documentation is available at `/docs` (Swagger UI) and
+`/redoc`; the raw OpenAPI schema is served at `/openapi.json`.
 
 - `GET /health` confirms that the process is running.
 - `GET /ready` reports `ready` or `degraded`; it becomes degraded after a batch
   is rejected.
+- `GET /model` reports the anomaly-detection model version and configuration
+  state. The current build returns the placeholder `untrained` /
+  `not_configured` until inference is wired into the HTTP API.
 - `POST /quality/batches` processes a batch and returns processed records plus
   a quality summary.
 - `GET /metrics` exposes C1 counters for batches, accepted/repaired/quarantined
   records, duplicates, model predictions, low-confidence predictions, and
-  concept-drift warnings.
+  concept-drift warnings. Pass `?batch_id=<id>` to get the counters for the most
+  recent batch with that ID (404 if unknown); model-behavior counters remain
+  process-wide.
 
 ## Clean the raw dataset
 
