@@ -4,24 +4,68 @@
 uv run --directory services/c1-sensor-quality uvicorn c1_sensor_quality.main:app --reload
 ```
 
-## Operational endpoints
+## API endpoints
+
+Interactive API documentation is available at `/docs` (Swagger UI) and
+`/redoc`; the raw OpenAPI schema is served at `/openapi.json`.
+
+### Version 1 (`v1`)
+
+All public API data shapes live in `src/c1_sensor_quality/api/v1/schemas.py`.
+
+- `POST /v1/quality/batches` cleans a batch of sensor rows, runs anomaly
+  inference on accepted and repaired records, and returns a `BatchResponse`
+  (`summary` plus `records` with predicted anomaly type, confidence and
+  fallback status). Submit batches chronologically so the detector's
+  seven-day same-machine history stays valid.
+- `GET /v1/model` reports the deployed model: its Hugging Face repository,
+  revision, the commit SHA of the loaded artifact, its scikit-learn version and
+  labels. See `docs/model-versioning.md`.
+- Legacy unversioned paths (`/quality/batches`, `/model`) still work for now
+  so existing callers do not break, but they are marked deprecated.
+
+### Operational endpoints
 
 Interactive API documentation is available at `/docs` (Swagger UI) and
 `/redoc`; the raw OpenAPI schema is served at `/openapi.json`.
 
 - `GET /health` confirms that the process is running.
-- `GET /ready` reports `ready` or `degraded`; it becomes degraded after a batch
-  is rejected.
-- `GET /model` reports the anomaly-detection model version and configuration
-  state. The current build returns the placeholder `untrained` /
-  `not_configured` until inference is wired into the HTTP API.
-- `POST /quality/batches` processes a batch and returns processed records plus
-  a quality summary.
+- `GET /ready` reports `ready` or `degraded` and verifies the model is loaded.
+  It becomes degraded after a batch is rejected and recovers after the next
+  healthy batch.
 - `GET /metrics` exposes C1 counters for batches, accepted/repaired/quarantined
   records, duplicates, model predictions, low-confidence predictions, and
   concept-drift warnings. Pass `?batch_id=<id>` to get the counters for the most
   recent batch with that ID (404 if unknown); model-behavior counters remain
   process-wide.
+
+### Error format
+
+When a request fails (for example, invalid JSON, wrong field types, or an
+unknown path), C1 returns one consistent JSON error shape (`ErrorResponse`):
+
+```json
+{
+  "code": "validation_error",
+  "message": "The request data is not valid.",
+  "details": [
+    {
+      "field": "records.0.temperature",
+      "message": "Input should be a valid number"
+    }
+  ]
+}
+```
+
+## Docker
+
+```bash
+docker build -t c1-sensor-quality services/c1-sensor-quality
+```
+
+The image does not contain the model: the service downloads it from Hugging
+Face on first use (see `docs/model-versioning.md`), so the container needs
+network access to `huggingface.co`.
 
 ## Clean the raw dataset
 

@@ -4,19 +4,27 @@ The module exposes the batch-cleaning pipeline over HTTP and defines the
 OpenAPI metadata rendered by the interactive Swagger UI at ``/docs``.
 """
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+import pandas as pd
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from c1_sensor_quality.monitoring import monitoring
-from c1_sensor_quality.quality import process_batch
-from c1_sensor_quality.schemas import (
+from c1_sensor_quality.anomaly_detector import detect_anomaly, get_detector
+from c1_sensor_quality.api.v1.schemas import (
     BatchRequest,
     BatchResponse,
+    ErrorDetail,
+    ErrorResponse,
     HealthResponse,
     ModelInformationResponse,
+    ProcessedRecord,
     ReadinessResponse,
-    ValidationErrorResponse,
+    RecordDisposition,
 )
+from c1_sensor_quality.fallback import apply_conservative_fallback, evaluate_model_behavior
+from c1_sensor_quality.monitoring import monitoring
+from c1_sensor_quality.quality import process_batch
 
 API_DESCRIPTION = """
 C1 is the data-quality stage of the predictive-maintenance pipeline. It receives
@@ -38,23 +46,37 @@ record with a disposition plus an aggregate quality report for C2.
    spikes are kept with a flag.
 4. **Duplicate handling:** exact copies are excluded; conflicting rows with the
    same machine ID and timestamp are both quarantined.
-5. **Model guardrails:** concept drift, out-of-distribution values, and
+5. **Anomaly model:** `valid` and `repaired` records are scored by the
+   anomaly detector, which returns a predicted anomaly type and a confidence.
+6. **Model guardrails:** concept drift, out-of-distribution values, and
    low-confidence probabilities mark a record as `degraded` and apply a
-   conservative fallback.
+   conservative fallback that withholds the model's label.
+
+### Versioning
+
+Business endpoints are versioned under `/v1`. The operational endpoints
+(`/health`, `/ready`, `/metrics`) stay unversioned for orchestration and
+monitoring tools. The old unversioned `/quality/batches` and `/model` paths still
+work but are deprecated and hidden from this documentation.
+
+### Errors
+
+Every failed request (404, 405, 422) returns the same `ErrorResponse` body with
+a machine-readable `code`, a `message`, and per-field `details`.
 
 ### Important behavior
 
-- `POST /quality/batches` returns **HTTP 200 for every syntactically valid
+- `POST /v1/quality/batches` returns **HTTP 200 for every syntactically valid
   request**, including batches whose `summary.status` is `rejected`. Inspect
   the summary to determine the outcome; HTTP 422 is reserved for malformed
   request bodies.
-- The API is **stateless**: batches and reports are not persisted between
-  requests, and metrics reset when the process restarts.
+- Batches and reports are not persisted between requests, and metrics reset
+  when the process restarts. The anomaly detector keeps a 7-day same-machine
+  history in memory, so batches must be sent in chronological order.
 - `GET /metrics?batch_id=...` returns the in-memory counters for the most recent
   batch with that ID. Batch counters are retained until the process restarts.
-- `GET /model` currently reports a placeholder model state. The trained
-  anomaly detector is available as an offline Python module but is not invoked
-  by the HTTP endpoint yet.
+- `GET /v1/model` reports the deployed model: its Hugging Face repository,
+  revision, and the commit SHA of the artifact that is running.
 """
 
 TAGS_METADATA = [
@@ -80,6 +102,92 @@ app = FastAPI(
     version="0.1.0",
     openapi_tags=TAGS_METADATA,
 )
+v1_router = APIRouter(prefix="/v1")
+
+PREDICTION_COLUMNS = (
+    "timestamp",
+    "machine_id",
+    "operating_mode",
+    "pressure",
+    "rpm",
+    "temperature",
+    "vibration",
+    "power",
+)
+
+
+def _add_model_predictions(processed: list[ProcessedRecord]) -> None:
+    eligible_positions = [
+        position
+        for position, item in enumerate(processed)
+        if item.disposition in (RecordDisposition.VALID, RecordDisposition.REPAIRED)
+    ]
+    if not eligible_positions:
+        return
+
+    frame = pd.DataFrame(
+        [
+            {column: getattr(processed[position].record, column) for column in PREDICTION_COLUMNS}
+            for position in eligible_positions
+        ],
+        index=eligible_positions,
+    ).sort_values("timestamp", kind="stable")
+    predictions = detect_anomaly(frame)
+
+    low_confidence = 0
+    concept_drift_detected = 0
+    for position, prediction in predictions.iterrows():
+        item = processed[int(position)]
+        confidence = float(prediction["anomaly_confidence"])
+        behavior = evaluate_model_behavior(item.record, anomaly_confidence=confidence)
+        item.predicted_anomaly_type = apply_conservative_fallback(
+            str(prediction["anomaly_type"]),
+            behavior,
+        )
+        item.anomaly_confidence = confidence
+        item.model_status = behavior.status
+        item.fallback = behavior.fallback
+        item.model_warnings = behavior.warnings
+        low_confidence += int(behavior.low_confidence)
+        concept_drift_detected += int(behavior.concept_drift)
+
+    monitoring.record_model_behavior(
+        predictions=len(predictions),
+        low_confidence=low_confidence,
+        concept_drift_detected=concept_drift_detected,
+    )
+
+
+# ==============================================================================
+# Error handlers (every error comes back in our standard ErrorResponse shape)
+# ==============================================================================
+@app.exception_handler(RequestValidationError)
+def handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Turns FastAPI validation errors into our standard ErrorResponse format."""
+    details = []
+    for err in exc.errors():
+        # Drop the leading "body" word so the field name is easier to read
+        parts = [str(part) for part in err.get("loc", ()) if part != "body"]
+        field_name = ".".join(parts) if parts else None
+        details.append(ErrorDetail(field=field_name, message=err["msg"]))
+
+    error = ErrorResponse(
+        code="validation_error",
+        message="The request data is not valid.",
+        details=details,
+    )
+    return JSONResponse(status_code=422, content=error.model_dump())
+
+
+@app.exception_handler(StarletteHTTPException)
+def handle_http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Turns HTTP errors (like 404 or 405) into our standard ErrorResponse format."""
+    code = "not_found" if exc.status_code == 404 else "http_error"
+    error = ErrorResponse(
+        code=code,
+        message=str(exc.detail),
+    )
+    return JSONResponse(status_code=exc.status_code, content=error.model_dump())
 
 
 @app.get(
@@ -120,10 +228,12 @@ def health() -> HealthResponse:
 def readiness() -> ReadinessResponse:
     """Report whether the service is ready to accept traffic.
 
-    The service reports `degraded` after at least one batch has been rejected
-    since process start, because a rejected batch signals a data-quality
-    problem. The state is held in memory and resets when the process restarts;
-    it stays `degraded` until then.
+    The first call loads the anomaly model, so the service is only reported
+    ready once the model is in memory. The service reports `degraded` when the
+    most recent batch was rejected, because a rejected batch signals a
+    data-quality problem, and returns to `ready` after the next batch that is
+    not rejected. The state is held in memory and resets when the process
+    restarts.
 
     **Errors**
 
@@ -131,62 +241,101 @@ def readiness() -> ReadinessResponse:
     HTTP status. There are no endpoint-specific 4xx errors. An unexpected
     server error returns HTTP 500.
     """
+    get_detector()
     snapshot = monitoring.snapshot()
-    statuses = snapshot["batch_statuses"]
-    assert isinstance(statuses, dict)
+    batches_total = snapshot["batches_total"]
+    assert isinstance(batches_total, int)
     return ReadinessResponse(
-        status="degraded" if statuses["rejected"] else "ready",
-        batches_processed=snapshot["batches_total"],
+        status="degraded" if snapshot["last_batch_status"] == "rejected" else "ready",
+        batches_processed=batches_total,
     )
 
 
-@app.get(
+_MODEL_RESPONSES: dict[int | str, dict[str, object]] = {
+    200: {"description": "Provenance of the deployed anomaly-detection model."},
+    500: {"description": "Unexpected server error, for example the model could not be loaded."},
+}
+
+
+@v1_router.get(
     "/model",
     tags=["operations"],
     summary="Model metadata",
     response_model=ModelInformationResponse,
-    responses={
-        200: {"description": "Version and configuration state of the anomaly-detection model."},
-        500: {"description": "Unexpected server error."},
-    },
+    responses=_MODEL_RESPONSES,
+)
+@app.get(
+    "/model",
+    tags=["operations"],
+    summary="Model metadata (deprecated, use /v1/model)",
+    response_model=ModelInformationResponse,
+    responses=_MODEL_RESPONSES,
+    deprecated=True,
+    include_in_schema=False,
 )
 def model_information() -> ModelInformationResponse:
-    """Return metadata for the C1 anomaly-detection model.
+    """Return the provenance of the deployed anomaly-detection model.
+
+    The model is downloaded from Hugging Face on first use. `model_version` is
+    the commit SHA of the loaded artifact, so it identifies the exact model
+    even though the default `champion` revision is a tag that moves on
+    promotion. See `docs/model-versioning.md`.
 
     **Errors**
 
-    There are no endpoint-specific 4xx errors. An unexpected server error
-    returns HTTP 500.
+    There are no endpoint-specific 4xx errors. An unexpected server error,
+    such as a failed model download, returns HTTP 500.
     """
+    detector = get_detector()
+    filename = detector.filename or "anomaly_detector_rf.pkl"
     return ModelInformationResponse(
-        model_version="untrained",
-        status="not_configured",
+        model_name=filename.removesuffix(".pkl"),
+        model_version=detector.commit_sha or detector.revision or "unknown",
+        source=detector.source,
+        repository=detector.repo_id,
+        revision=detector.revision,
+        commit_sha=detector.commit_sha,
+        filename=detector.filename,
+        sklearn_version=detector.sklearn_version,
+        labels=detector.labels,
     )
 
 
-@app.post(
+_BATCH_RESPONSES: dict[int | str, dict[str, object]] = {
+    200: {
+        "description": (
+            "Batch processed. The response contains a summary and every input "
+            "record with its disposition and model prediction. HTTP 200 is "
+            "returned even when `summary.status` is `rejected`."
+        )
+    },
+    422: {
+        "model": ErrorResponse,
+        "description": (
+            "The request body does not match `BatchRequest`: wrong types, "
+            "unknown fields, `NaN`, or `Infinity`. Row-level data problems "
+            "do not cause 422; they are reported per record."
+        ),
+    },
+    500: {"description": "Unexpected server error."},
+}
+
+
+@v1_router.post(
     "/quality/batches",
     tags=["quality"],
     summary="Validate, clean, and score a batch",
     response_model=BatchResponse,
-    responses={
-        200: {
-            "description": (
-                "Batch processed. The response contains a summary and every input "
-                "record with its disposition. HTTP 200 is returned even when "
-                "`summary.status` is `rejected`."
-            )
-        },
-        422: {
-            "model": ValidationErrorResponse,
-            "description": (
-                "The request body does not match `BatchRequest`: wrong types, "
-                "unknown fields, `NaN`, or `Infinity`. Row-level data problems "
-                "do not cause 422; they are reported per record."
-            ),
-        },
-        500: {"description": "Unexpected server error."},
-    },
+    responses=_BATCH_RESPONSES,
+)
+@app.post(
+    "/quality/batches",
+    tags=["quality"],
+    summary="Validate, clean, and score a batch (deprecated, use /v1/quality/batches)",
+    response_model=BatchResponse,
+    responses=_BATCH_RESPONSES,
+    deprecated=True,
+    include_in_schema=False,
 )
 def process_quality_batch(batch: BatchRequest) -> BatchResponse:
     """Run the full data-quality pipeline on one batch of sensor records.
@@ -217,9 +366,12 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
       same machine and timestamp are both quarantined.
     - **Labels:** an empty `anomaly_type` becomes `normal`; a
       `failure_probability_gt` outside `[0, 1]` is clipped.
+    - **Anomaly model:** `valid` and `repaired` records get a
+      `predicted_anomaly_type` and an `anomaly_confidence`. Send batches in
+      chronological order: the detector keeps a 7-day same-machine history.
     - **Guardrails:** concept drift, out-of-distribution values, and
       low-confidence probabilities mark the record `degraded` and apply a
-      conservative fallback.
+      conservative fallback that withholds the model's label.
 
     **Output**
 
@@ -238,8 +390,8 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
     **Errors**
 
     - `422`: the JSON body violates `BatchRequest` (unknown field, wrong type,
-      missing required field, `NaN`, or `Infinity`). The body is a
-      `ValidationErrorResponse`.
+      missing required field, `NaN`, or `Infinity`). The body is an
+      `ErrorResponse` with code `validation_error`.
     - `500`: unexpected server error; the body is not guaranteed to be JSON.
 
     Row-level data problems never produce an error status. They are reported in
@@ -248,6 +400,7 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
     batch is rejected; inspect `summary.status`.
     """
     processed, summary = process_batch(batch)
+    _add_model_predictions(processed)
     return BatchResponse(summary=summary, records=processed)
 
 
@@ -262,32 +415,12 @@ def process_quality_batch(batch: BatchRequest) -> BatchResponse:
             "content": {"text/plain": {"schema": {"type": "string"}}},
         },
         404: {
+            "model": ErrorResponse,
             "description": (
                 "No batch with the requested `batch_id` has been processed since startup."
             ),
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "detail": {
-                                "type": "string",
-                                "description": "Human-readable explanation of the error.",
-                            }
-                        },
-                        "required": ["detail"],
-                    }
-                }
-            },
         },
-        422: {
-            "description": "`batch_id` is present but empty.",
-            "content": {
-                "application/json": {
-                    "schema": {"$ref": "#/components/schemas/ValidationErrorResponse"}
-                }
-            },
-        },
+        422: {"model": ErrorResponse, "description": "`batch_id` is present but empty."},
         500: {"description": "Unexpected server error."},
     },
 )
@@ -336,3 +469,6 @@ def metrics(
         media_type="text/plain",
         headers={"Cache-Control": "no-store"},
     )
+
+
+app.include_router(v1_router)

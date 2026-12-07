@@ -21,17 +21,23 @@ def _format_labels(labels: dict[str, str] | None) -> str:
 class MonitoringState:
     def __init__(self) -> None:
         self._lock = Lock()
-        self.batches_total = 0
-        self.records_received = 0
-        self.records_accepted = 0
-        self.records_repaired = 0
-        self.records_quarantined = 0
-        self.duplicates_excluded = 0
-        self.batch_statuses = {"processed": 0, "partially_processed": 0, "rejected": 0}
-        self.model_predictions = 0
-        self.model_low_confidence = 0
-        self.concept_drift_detected = 0
-        self._batch_summaries: dict[str, QualityReportSummary] = {}
+        self.reset()
+
+    def reset(self) -> None:
+        """Sets all counters back to zero."""
+        with self._lock:
+            self.batches_total = 0
+            self.records_received = 0
+            self.records_accepted = 0
+            self.records_repaired = 0
+            self.records_quarantined = 0
+            self.duplicates_excluded = 0
+            self.batch_statuses = {"processed": 0, "partially_processed": 0, "rejected": 0}
+            self.last_batch_status: str | None = None
+            self.model_predictions = 0
+            self.model_low_confidence = 0
+            self.concept_drift_detected = 0
+            self._batch_summaries: dict[str, QualityReportSummary] = {}
 
     def record_batch(self, summary: QualityReportSummary) -> None:
         with self._lock:
@@ -42,6 +48,7 @@ class MonitoringState:
             self.records_quarantined += summary.quarantined
             self.duplicates_excluded += summary.duplicates_excluded
             self.batch_statuses[summary.status] += 1
+            self.last_batch_status = summary.status
             self._batch_summaries[summary.batch_id] = summary
 
     def record_model_behavior(
@@ -66,6 +73,7 @@ class MonitoringState:
                 "records_quarantined": self.records_quarantined,
                 "duplicates_excluded": self.duplicates_excluded,
                 "batch_statuses": dict(self.batch_statuses),
+                "last_batch_status": self.last_batch_status,
                 "model_predictions": self.model_predictions,
                 "model_low_confidence": self.model_low_confidence,
                 "concept_drift_detected": self.concept_drift_detected,
