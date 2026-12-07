@@ -24,12 +24,11 @@ import pandas as pd
 from c1_sensor_quality.parser import read_csv_rows
 from c1_sensor_quality.quality import process_batch_corrected
 from c1_sensor_quality.schemas import (
-    BatchRequest,
     CorrectedBatchRequest,
     CorrectedProcessedRecord,
+    CorrectedSensorRecord,
     QualityReportSummary,
     RecordDisposition,
-    CorrectedSensorRecord,
 )
 from huggingface_hub import (
     CommitOperationAdd,
