@@ -84,12 +84,35 @@
   C2 does not change. Sent our answers and three open questions to C2: our
   `OVERLOAD` mode is not in their schema, what to do with fewer than 30 rows,
   and their Docker service name.
+- **C2 answered everything:**
+  - C2 now accepts all 4 operating modes, including `OVERLOAD`, in our format
+    too, so we do not need to convert modes.
+  - Chunks with fewer than 30 rows are still sent: C2 accepts 1 to 50 readings.
+  - Inside docker compose, C1 calls `http://c2-failure-prediction:8000`.
+  - C2 confirmed our plan for timeout, retry and marking a batch as "not
+    forwarded". Their 422 errors use FastAPI's default `{"detail": [...]}`
+    format, so our client must read that format as well as ours.
+  - The contract is now agreed. Building the C2 client is the next step.
 - **Reproducible Docker image (PR #51):** CI installed from `uv.lock`, but the
   image installed from `pyproject.toml`, where only scikit-learn is pinned.
   The image now runs `uv sync --locked` from the repository root, and a root
   `.dockerignore` keeps `.venv` and data out. Checked that the image has the
   same versions as `uv.lock` and passes the smoke test; CI green, waiting for
   review.
+- **Prepared the live demo (8 December):**
+  - Ran `scripts/demo.py` end to end against the current `champion` model.
+    The numbers match the slides: 198 accepted, 1 repaired, 5 quarantined,
+    1 duplicate, and 195 of 196 predictions agree with the true labels.
+  - Wrote down why the demo can run only once per service start. The model
+    remembers the last 7 days of readings for each machine, so batches must
+    arrive in time order. The demo always sends the same day, so a second run
+    gets a `409`. Restarting the service clears the memory.
+- **New slides:**
+  - "Live Demo" (slide 5): the four demo steps with real results, and notes on
+    how to run it and what to do if it fails.
+  - "Contract with C2" (slide 12, backup for questions): how our fields map to
+    C2's fields, and C2's answers.
+  - Updated the Integration slide with C2's answers.
 
 ## What I would present
 
@@ -104,5 +127,5 @@
    every PR.
 7. **Reproducibility:** CI and the Docker image install the same locked
    versions from `uv.lock`.
-8. **Integration:** C1's side is ready, C2's contract is mapped, and the C2
-   client with timeout, retry and fallback is the next step.
+8. **Integration:** C1's side is ready, the contract with C2 is agreed, and the
+   C2 client with timeout, retry and fallback is the next step.
