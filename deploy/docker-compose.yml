@@ -1,5 +1,7 @@
 services:
   c1-sensor-quality:
-    build: ../services/c1-sensor-quality
+    build:
+      context: ..
+      dockerfile: services/c1-sensor-quality/Dockerfile
     ports:
       - "8001:8000"

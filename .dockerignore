@@ -1,0 +1,17 @@
+# Docker images are built from the repository root (for the workspace uv.lock).
+# Keep the build context small: no virtualenvs, data, notebooks or Git history.
+.git
+.github
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+.coverage
+data
+models
+notebooks
+journals
+docs
+tests
+scripts
+*.pdf
