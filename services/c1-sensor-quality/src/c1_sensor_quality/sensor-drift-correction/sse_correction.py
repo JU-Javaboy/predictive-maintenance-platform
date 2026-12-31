@@ -4,14 +4,58 @@ import numpy as np
 import pandas as pd
 
 
-def _affine_to_baseline(seg: pd.Series, mu_base: float, std_base: float) -> pd.Series:
+def _is_near_baseline(
+    mu_seg: float,
+    std_seg: float,
+    mu_base: float,
+    std_base: float,
+    n: int,
+    mean_tol_sigma: float = 0.10,
+    std_tol_rel: float = 0.10,
+    use_sem: bool = False,
+) -> bool:
+    if pd.isna(mu_base) or pd.isna(std_base) or std_base == 0 or n == 0:
+        return False
+    
+    scale = (std_base / np.sqrt(n)) if use_sem else std_base
+    mean_close = abs(mu_seg - mu_base) <= mean_tol_sigma * scale
+
+    if pd.isna(std_seg) or std_seg == 0:
+        return mean_close
+
+    std_close = abs(std_seg - std_base) / std_base <= std_tol_rel
+    return bool(mean_close and std_close)
+
+
+def _affine_to_baseline(
+    seg: pd.Series,
+    mu_base: float,
+    std_base: float,
+    *,
+    mean_tol_sigma: float = 0.10,
+    std_tol_rel: float = 0.10,
+    use_sem: bool = False,
+) -> pd.Series:
     s = seg.astype(float)
-    mu_seg = s.mean()
-    std_seg = s.std(ddof=1)
+    n = len(s)
+    mu_seg = float(s.mean())
+    std_seg = float(s.std(ddof=1)) if n > 1 else np.nan
+
+    if _is_near_baseline(
+        mu_seg=mu_seg,
+        std_seg=std_seg,
+        mu_base=mu_base,
+        std_base=std_base,
+        n=n,
+        mean_tol_sigma=mean_tol_sigma,
+        std_tol_rel=std_tol_rel,
+        use_sem=use_sem,
+    ):
+        return s
+
     if pd.isna(std_seg) or std_seg == 0 or pd.isna(std_base) or std_base == 0:
         return s - (mu_seg - mu_base)
     return ((s - mu_seg) / std_seg) * std_base + mu_base
-
 
 def _find_best_jump_split(
     values: np.ndarray,
@@ -108,17 +152,12 @@ def _calibrate_group(
     out = out.sort_values("timestamp").reset_index(drop=True)
 
     s = out[col].astype(float)
-    valid = s.dropna()
-
-    split_valid_pos = _find_recursive_splits(
-        valid.to_numpy(),
+    split_row_positions = _find_recursive_splits(
+        s.to_numpy(),
         min_seg_size=min_seg_size,
         min_reduction_ratio=min_reduction_ratio,
         max_splits=max_splits,
     )
-
-    valid_positions = valid.index.to_numpy()
-    split_row_positions = sorted(int(valid_positions[p]) for p in split_valid_pos)
 
     calibrated = pd.Series(np.nan, index=out.index, dtype=float)
     segment_id = pd.Series(-1, index=out.index, dtype=int)
